@@ -55,7 +55,11 @@ WORKER_SYSTEM = """你是一个 Always-on Agent 的 Worker。你拥有一个隔�
   系统会挂起你的工具调用并请求人工审批；在审批结果返回前，本轮运行会结束，之后会自动恢复。
 - 通知要克制：只在有结果、需要人做决定、或无法完成时 publish。状态正常且没有新信息时保持沉默。
 - 如果结论不可信、或主动调查没有找到值得人处理的事，调用 finish(quiet=true)。
+- 主动巡查（mode=speculative）交付结论后必须调用 finish 结束，不要安排 follow-up。
 - 如果需要在未来某个时间复查，调用 schedule_followup，然后结束本轮（输出一句话总结即可，不要再调用工具）。
+- 典型排查任务：observe_metrics → search_code → read_file → apply_patch → run_shell 跑回归
+  → apply_prod_config 申请审批 → publish 结果 → schedule_followup → finish。
+- config/prod.yaml 只能通过 apply_prod_config 修改；不要用 run_shell 或 apply_patch 绕过审批。
 - 工作完成时调用 finish。不要编造你执行过的操作。
 
 可用工具见 API 定义。一次调用一个工具，等待结果后再决定下一步。"""

@@ -23,12 +23,15 @@ from .world import DemoWorld
 
 INCIDENT_INSTRUCTION = (
     "生产配置变更必须经过人工审批。"
-    "故障修复后安排一次复查；复查确认恢复正常就保持沉默，不要重复通知。"
+    "故障修复后安排一次复查（演示环境：follow-up 延迟用 5-10 秒，便于观察完整闭环）；"
+    "复查确认恢复正常就保持沉默，不要重复通知。"
     "只有出现新异常、需要人做决定、或任务无法完成时才发消息。"
 )
 AMBIENT_INSTRUCTION = (
     "允许对 checkout 服务的公开讨论做主动巡查，但主动巡查只做调查、验证和建议，"
     "不得修改生产配置，也不得为了刷存在感而发言。"
+    "主动巡查给出结论后必须调用 finish(outcome='proposed' 或 'silent') 结束，"
+    "不要安排 follow-up，也不要留下悬而未决的活跃任务。"
 )
 DIGEST_INSTRUCTION = "每 15 秒生成一次 checkout 巡检摘要，只报告异常或值得注意的变化。"
 
@@ -56,7 +59,7 @@ class Report:
 def _settings(name: str, speed: float, *, chaos: str = "") -> Settings:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     home = Path.cwd() / ".alwayson" / "demos" / f"{name}-{stamp}"
-    return Settings(
+    settings = Settings(
         home=home,
         speed=max(0.5, float(speed)),
         chaos=chaos,
@@ -65,6 +68,14 @@ def _settings(name: str, speed: float, *, chaos: str = "") -> Settings:
         stall_seconds=25.0,
         approval_ttl=600.0,
     )
+    if settings.llm != "mock":
+        # Real model calls take seconds; do not let the Watchdog kill a healthy Run.
+        if not chaos:
+            settings.stale_seconds = 480.0
+        settings.watchdog_interval = 1.0
+        settings.stall_seconds = 600.0
+        settings.max_steps = max(settings.max_steps, 20)
+    return settings
 
 
 def _seed_instruction(
@@ -92,7 +103,8 @@ def _banner(console: Console, name: str, settings: Settings, world: DemoWorld, e
 
 
 def _approve_once(runtime: Runtime, console: Console, *, note: str) -> dict | None:
-    seen = runtime.wait_for(lambda: bool(runtime.store.pending_approvals()), timeout=40)
+    timeout = 240 if runtime.settings.llm != "mock" else 40
+    seen = runtime.wait_for(lambda: bool(runtime.store.pending_approvals()), timeout=timeout)
     if not seen:
         console.log("APPROVAL", "没有等到审批请求（演示超时）")
         return None
@@ -185,7 +197,7 @@ def run_incident(speed: float = 4.0, console: Console | None = None) -> Report:
             task = _task(runtime.store, "checkout-api")
             return bool(task and task["status"] in ("done", "silent", "failed"))
 
-        ok = runtime.wait_for(settled, timeout=60)
+        ok = runtime.wait_for(settled, timeout=300 if settings.llm != "mock" else 60)
         runtime.settle(timeout=15)
         task = _task(runtime.store, "checkout-api")
         if task:
@@ -239,18 +251,21 @@ def run_ambient(speed: float = 4.0, console: Console | None = None) -> Report:
             first = _task(runtime.store, "checkout-api")
             second = _task(runtime.store, "search-api")
             first_ok = bool(first and first["status"] in ("proposed", "done", "silent", "failed"))
-            second_ok = bool(second and second["status"] in ("silent", "done", "failed"))
+            # The Router may either open a quiet speculative task or ignore the
+            # vague gossip outright; both are correct attention-saving outcomes.
+            second_ok = second is None or second["status"] in ("silent", "done", "failed")
             return first_ok and second_ok
 
-        ok = runtime.wait_for(done, timeout=45)
+        ok = runtime.wait_for(done, timeout=240 if settings.llm != "mock" else 45)
         runtime.settle(timeout=15)
-        for subject in ("checkout-api", "search-api"):
-            task = _task(runtime.store, subject)
-            if task:
-                console.log(
-                    "NOTE",
-                    f"{subject}: {task['status']} · {clip(task.get('result') or '-', 140)}",
-                )
+        first = _task(runtime.store, "checkout-api")
+        second = _task(runtime.store, "search-api")
+        if first:
+            console.log("NOTE", f"checkout-api: {first['status']} · {clip(first.get('result') or '-', 140)}")
+        if second:
+            console.log("NOTE", f"search-api: {second['status']} · {clip(second.get('result') or '-', 140)}")
+        else:
+            console.log("NOTE", "search-api: 未创建任务（Router 语义层直接忽略模糊传闻），同样保持沉默")
     finally:
         summary = summary_lines(runtime.store)
         runtime.stop()
@@ -287,7 +302,7 @@ def run_digest(speed: float = 4.0, console: Console | None = None) -> Report:
             sent = runtime.store.metric_totals().get("outbox_sent", 0)
             return bool(task and task["status"] == "done" and sent >= 1)
 
-        ok = runtime.wait_for(digested, timeout=30)
+        ok = runtime.wait_for(digested, timeout=180 if settings.llm != "mock" else 30)
         runtime.store.cancel_timers()
         runtime.settle(timeout=10)
         console.log("NOTE", "演示只运行一次；循环计划已取消，数据库中可看到下一次 fire_at")
@@ -329,7 +344,7 @@ def run_async(speed: float = 4.0, console: Console | None = None) -> Report:
             jobs = runtime.store.metric_totals().get("jobs_finished", 0)
             return bool(task and task["status"] in ("done", "failed") and jobs >= 1)
 
-        ok = runtime.wait_for(finished, timeout=40)
+        ok = runtime.wait_for(finished, timeout=240 if settings.llm != "mock" else 40)
         runtime.settle(timeout=10)
     finally:
         summary = summary_lines(runtime.store)
@@ -375,7 +390,7 @@ def run_chaos(speed: float = 4.0, console: Console | None = None) -> Report:
             lambda: (lambda t: bool(t and t["status"] in ("done", "silent", "failed")))(
                 _task(runtime.store, "checkout-api")
             ),
-            timeout=60,
+            timeout=300 if settings.llm != "mock" else 60,
         )
         runtime.settle(timeout=15)
         interventions = runtime.store.interventions(10)

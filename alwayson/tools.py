@@ -8,6 +8,7 @@ approval or when explicitly allowed.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -87,6 +88,8 @@ def _read_file(ctx: ToolContext, args: dict) -> ToolResult:
 
 def _apply_patch(ctx: ToolContext, args: dict) -> ToolResult:
     path = str(args.get("path") or "")
+    if "config/prod" in path.replace("\\", "/") or path.endswith("prod.yaml"):
+        raise ToolError("生产配置必须使用 apply_prod_config 并经过人工审批，不能用 apply_patch 绕过")
     old = str(args.get("old_string") or "")
     new = str(args.get("new_string") or "")
     if not old:
@@ -105,6 +108,9 @@ def _run_shell(ctx: ToolContext, args: dict) -> ToolResult:
     command = str(args.get("command") or "")
     if not command:
         raise ToolError("command is required")
+    if "config/prod" in command or "prod.yaml" in command:
+        if not re.match(r"^\s*(cat|grep|head|tail|ls|wc|diff|stat|file)\b", command):
+            raise ToolError("生产配置必须使用 apply_prod_config 并经过人工审批，不能用 shell 绕过")
     timeout = float(args.get("timeout_s") or 20)
     result = ctx.sandbox.shell(command, timeout_s=min(60.0, max(1.0, timeout)))
     ctx.store.metric("shell_commands")

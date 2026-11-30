@@ -491,6 +491,184 @@ class MockLLM:
         return "；".join(lines)[:400]
 
 
+class DeepSeekMessagesLLM:
+    """DeepSeek's official Messages API (Anthropic-compatible wire format).
+
+    Endpoint: ``https://api.deepseek.com/anthropic/v1/messages`` by default.
+    Authentication accepts either ``x-dsh-auth-token`` (the local DSH account
+    grant, used by ``alwayson connect``) or an explicit header such as
+    ``x-api-key``/``authorization``.
+    """
+
+    name = "deepseek-messages"
+
+    def __init__(self, settings: Settings) -> None:
+        if not settings.api_key:
+            raise LLMError(
+                "No credential. Run `alwayson connect --from-dsh`, or set AOA_API_KEY. "
+                "Use AOA_LLM=mock for the offline demo."
+            )
+        self.settings = settings
+        base = settings.base_url.rstrip("/")
+        if not base.endswith("/v1"):
+            base += "/v1"
+        self.url = base + "/messages"
+        headers = {
+            "content-type": "application/json",
+            "anthropic-version": "2023-06-01",
+            "user-agent": settings.user_agent,
+        }
+        if settings.auth_header:
+            headers[settings.auth_header.lower()] = settings.api_key
+        elif settings.api_key.startswith("sk-"):
+            # DeepSeek platform API key on the Messages endpoint.
+            headers["x-api-key"] = settings.api_key
+        else:
+            # DSH account grant imported by `alwayson connect`.
+            headers["x-dsh-auth-token"] = settings.api_key
+        if settings.user_id:
+            headers["x-deepseek-harness-user-id"] = settings.user_id
+        self.headers = headers
+
+    # ------------------------------------------------------------------ wire
+    def _wire_messages(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        wire: list[dict[str, Any]] = []
+        pending_results: list[dict[str, Any]] = []
+
+        def flush_results() -> None:
+            if pending_results:
+                wire.append({"role": "user", "content": list(pending_results)})
+                pending_results.clear()
+
+        for message in messages:
+            role = message.get("role")
+            content = message.get("content") or ""
+            if role == "tool":
+                pending_results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": message.get("tool_call_id"),
+                        "content": str(content),
+                    }
+                )
+                continue
+            flush_results()
+            if role == "assistant":
+                blocks: list[dict[str, Any]] = []
+                if content.strip():
+                    blocks.append({"type": "text", "text": content})
+                for call in message.get("tool_calls") or []:
+                    blocks.append(
+                        {
+                            "type": "tool_use",
+                            "id": call["id"],
+                            "name": call["name"],
+                            "input": call.get("arguments") or {},
+                        }
+                    )
+                if blocks:
+                    wire.append({"role": "assistant", "content": blocks})
+            elif role == "user":
+                if not content.strip():
+                    continue
+                block = {"type": "text", "text": content}
+                if (
+                    wire
+                    and wire[-1]["role"] == "user"
+                    and all(part.get("type") == "text" for part in wire[-1]["content"])
+                ):
+                    wire[-1]["content"].append(block)
+                else:
+                    wire.append({"role": "user", "content": [block]})
+        flush_results()
+        if wire and wire[0]["role"] == "assistant":
+            wire.insert(0, {"role": "user", "content": [{"type": "text", "text": "[会话开始]"}]})
+        return wire
+
+    @staticmethod
+    def _wire_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        mapped = []
+        for tool in tools:
+            if "function" in tool:
+                function = tool["function"]
+                mapped.append(
+                    {
+                        "name": function["name"],
+                        "description": function.get("description", ""),
+                        "input_schema": function.get("parameters") or {"type": "object", "properties": {}},
+                    }
+                )
+            else:
+                mapped.append(tool)
+        return mapped
+
+    # ------------------------------------------------------------------ call
+    def chat(
+        self,
+        *,
+        system: str,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        purpose: str = "chat",
+        temperature: float = 0.2,
+    ) -> LLMResponse:
+        body: dict[str, Any] = {
+            "model": self.settings.model,
+            "max_tokens": self.settings.max_tokens,
+            "stream": False,
+            "thinking": {"type": "disabled"},
+            "messages": self._wire_messages(messages),
+            "temperature": temperature,
+        }
+        if system.strip():
+            body["system"] = system
+        if tools:
+            body["tools"] = self._wire_tools(tools)
+        payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        error: Exception | None = None
+        for attempt in range(3):
+            try:
+                request = urllib.request.Request(
+                    self.url, data=payload, headers=self.headers, method="POST"
+                )
+                with urllib.request.urlopen(request, timeout=180) as response:
+                    raw = json.loads(response.read().decode("utf-8"))
+                if raw.get("type") == "error":
+                    raise LLMError(f"DeepSeek Messages error: {raw.get('error')}")
+                text_parts: list[str] = []
+                calls: list[ToolCall] = []
+                for block in raw.get("content") or []:
+                    if block.get("type") == "text":
+                        text_parts.append(block.get("text") or "")
+                    elif block.get("type") == "tool_use":
+                        args = block.get("input")
+                        calls.append(
+                            ToolCall(
+                                block.get("id") or new_id("call"),
+                                block.get("name", ""),
+                                args if isinstance(args, dict) else {},
+                            )
+                        )
+                usage = raw.get("usage") or {}
+                return LLMResponse(
+                    text="".join(text_parts),
+                    tool_calls=calls,
+                    usage={
+                        "prompt_tokens": int(usage.get("input_tokens", 0)),
+                        "completion_tokens": int(usage.get("output_tokens", 0)),
+                    },
+                )
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", "replace")[:600]
+                error = LLMError(f"HTTP {exc.code} from {self.url}: {detail}")
+                if exc.code in (400, 401, 403, 404):
+                    break
+            except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as exc:
+                error = LLMError(f"DeepSeek Messages request failed: {exc}")
+            time.sleep(min(8.0, 0.8 * (2**attempt)))
+        raise error or LLMError("DeepSeek Messages request failed")
+
+
 class OpenAICompatLLM:
     """Minimal OpenAI-compatible chat-completions client with tool calling."""
 
@@ -595,6 +773,8 @@ def build_llm(settings: Settings) -> LLM:
     kind = (settings.llm or "mock").lower()
     if kind in ("mock", "offline", "sim"):
         return MockLLM(settings)
+    if kind in ("deepseek-messages", "deepseek-account", "messages", "dsh"):
+        return DeepSeekMessagesLLM(settings)
     if kind in ("deepseek", "openai", "compat", "openai-compat"):
         return OpenAICompatLLM(settings)
     raise LLMError(f"Unknown AOA_LLM={settings.llm!r}")

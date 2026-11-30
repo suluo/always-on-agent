@@ -7,7 +7,7 @@
 - **Anthropic《Building always-on agents》**：Run / Session 分离、Event Inbox、Timers、四类 Memory、Deferred Tool Calls、Outbox。
 - **DeepSeek Harness《Super-agent 设计探索》**：Router / Worker 双层架构、两级事件过滤、Thread 订阅直通、Speculative Execution、异步 ReAct、Inline & Spill / Chain-of-Recall、计算/状态/环境分离、Watchdog。
 
-**零运行时依赖**（只用 Python 标准库 + SQLite），默认用确定性 Mock 模型离线演示；也可以切到 DeepSeek / OpenAI 兼容接口跑真实模型。
+**零运行时依赖**（只用 Python 标准库 + SQLite），默认用确定性 Mock 模型离线演示；也可以直接用本机 DSH 的 `deepseek-flash` 账号连接，或切到 API Key / OpenAI 兼容接口。
 
 ---
 
@@ -196,9 +196,10 @@ always-on-agent/
 │   ├── approvals.py     # Deferred Tool Calls
 │   ├── outbox.py        # 通知策略 + 可靠投递
 │   ├── watchdog.py      # 心跳、停滞、审批超时
-│   ├── tools.py         # 13 个 Worker 工具及风险等级
+│   ├── tools.py         # 13 个 Worker 工具及风险等级（含生产配置审批边界）
 │   ├── sandbox.py       # 目录 jail + shell 策略
-│   ├── llm.py           # Mock 策略 + OpenAI 兼容客户端
+│   ├── llm.py           # Mock + DeepSeek Messages + OpenAI 兼容客户端
+│   ├── connect.py       # 读取本机 DSH 的 provider/model/账号授权
 │   ├── prompts.py       # Router / Worker / 压缩提示词
 │   ├── server.py        # webhook + 审批面板 + JSON API
 │   ├── cli.py           # demo / serve / send / approve / status / report
@@ -206,7 +207,8 @@ always-on-agent/
 │       ├── world.py     # 可因果影响指标的模拟仓库
 │       └── scenarios.py # 5 个端到端场景
 ├── docs/architecture.md # 更细的内部设计、状态机、故障矩阵
-├── tests/test_runtime.py   # 18 个测试
+├── tests/test_runtime.py   # 运行时场景测试
+├── tests/test_connect.py   # DSH 连接读取 + Messages 协议测试
 ├── pyproject.toml
 └── Makefile
 ```
@@ -253,43 +255,81 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 
 默认 `AOA_LLM=mock`。Mock 不是语言模型，而是一个确定性的 ReAct 策略：它读取同一份 prompt、调用同一套工具、经过同一套权限与恢复逻辑，所以整个运行时是“真的”，只有“大脑”是模拟的。
 
-切到 DeepSeek（OpenAI 兼容）：
+### 直接复用本机 DeepSeek Harness 的登录（推荐）
+
+如果你已经登录 DeepSeek Harness Desktop，不需要再申请 API Key：
 
 ```bash
-export AOA_LLM=deepseek
+python3 -m alwayson connect --from-dsh   # 读取当前 DSH 的 provider/model 和本地账号授权
+python3 -m alwayson doctor               # 发一个最小请求验证连接
+python3 -m alwayson demo incident --speed 1
+```
+
+`connect` 做四件事，且**不会打印凭据**：
+
+1. 从 `$DSH_HOME/profiles/<profile>/cordis.patch.yml` 读取当前 `provider` / `model`（本机为 `deepseek-account` / `deepseek-flash`）；
+2. 从 `$DSH_HOME/.credentials.yaml` 读取当前账号的本地 grant；
+3. 用 DeepSeek 官方 **Messages API** 协议：`https://api.deepseek.com/anthropic/v1/messages`，认证头 `x-dsh-auth-token`；
+4. 写入 `.env`（权限 `0600`，已被 `.gitignore` 忽略），同时保留 `.env` 里其他配置。
+
+本项目已用这条连接实测通过：
+
+- `demo incident --speed 1`：Router/Worker 真实推理 → `apply_patch` → 审批 → 发布 → 8 秒后定时复查 → 恢复后保持沉默；约 15 秒、约 45k tokens。
+- `demo ambient --speed 1`：主动调查真实提交提案；另一条模糊传闻被 Router 语义层直接忽略；约 8 秒。
+- 模型：`deepseek-flash`，认证：`x-dsh-auth-token`，请求头带 DSH attribution。
+
+> 这条 grant 属于你本机的 DSH 登录，只在本地 demo 中使用；不要把它复制到聊天、日志或提交到仓库。换机器或重新登录后重跑一次 `connect` 即可。
+
+### API Key / 兼容端点
+
+有 DeepSeek API Key 时，也可以直接走 Messages API：
+
+```bash
+export AOA_LLM=deepseek-messages
+export AOA_BASE_URL=https://api.deepseek.com/anthropic
+export AOA_MODEL=deepseek-flash
+export AOA_AUTH_HEADER=x-api-key
+export AOA_API_KEY=sk-...
+python3 -m alwayson doctor
+```
+
+或者使用任意 OpenAI 兼容端点（`/chat/completions`）：
+
+```bash
+export AOA_LLM=deepseek          # 或 openai
+export AOA_BASE_URL=https://api.deepseek.com/v1
 export AOA_API_KEY=sk-...
 export AOA_MODEL=deepseek-chat
-export AOA_SPEED=1            # 真实模型不要压缩时间
-export AOA_STALE_SECONDS=120  # 给模型调用留足心跳窗口
-python3 -m alwayson serve
 ```
 
-也可以指向任何 OpenAI 兼容端点：
+真实模型模式下，Router 输出 JSON 决策、Worker 使用 function calling/tool_use；解析失败会退避重试。`demo` 场景会自动放宽 Watchdog 的心跳阈值，但仍建议 `--speed 1`，否则定时器会被压缩、模型调用却不会变快。
+
+`demo all` 会连跑 5 个场景；真实模型下建议先单跑 `incident` / `ambient`，其余场景用 `AOA_LLM=mock` 验证机制，避免不必要的模型消耗：
 
 ```bash
-export AOA_LLM=openai
-export AOA_BASE_URL=http://127.0.0.1:8000/v1
-export AOA_API_KEY=local
-export AOA_MODEL=my-model
+AOA_LLM=mock python3 -m alwayson demo all --speed 10
 ```
-
-真实模型模式下，Router 输出 JSON 决策、Worker 使用 function calling；解析失败会退避重试。建议先用 `demo` 熟悉状态机，再用 `serve` 接真实模型。
 
 常用环境变量：
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `AOA_LLM` | `mock` | `mock` / `deepseek` / `openai` |
+| `AOA_LLM` | `mock` | `mock` / `deepseek-messages` / `deepseek` / `openai` |
 | `AOA_API_KEY` | - | 也接受 `DEEPSEEK_API_KEY` |
-| `AOA_BASE_URL` | 按 provider | 兼容端点根路径 |
-| `AOA_MODEL` | `deepseek-chat` | 模型名 |
-| `AOA_SPEED` | `1.0` | demo 时间压缩倍数（只建议 mock 使用） |
+| `AOA_AUTH_HEADER` | 按 provider | 例如 `x-dsh-auth-token` 或 `x-api-key` |
+| `AOA_USER_ID` | - | DSH 的匿名用户 ID（`x-deepseek-harness-user-id`） |
+| `AOA_BASE_URL` | 按 provider | Messages 根路径 / 兼容端点根路径 |
+| `AOA_MODEL` | `deepseek-chat` | 模型名；`connect` 会写入当前 DSH 模型 |
+| `AOA_MAX_TOKENS` | `4096` | 单次模型输出上限 |
+| `AOA_SPEED` | `1.0` | demo 时间压缩倍数（真实模型建议 1） |
 | `AOA_HOME` | `.alwayson` | 状态目录（SQLite + workspace + logs） |
 | `AOA_MAX_STEPS` | `14` | 单次 Run 的工具步数上限 |
 | `AOA_TOKEN_BUDGET` | `7000` | 上下文预算（粗略字符估算） |
 | `AOA_STALE_SECONDS` | `90` | Watchdog 心跳阈值 |
 | `AOA_APPROVAL_TTL` | `3600` | 审批超时（秒），超时自动拒绝 |
 | `AOA_CHAOS` | 空 | `crash_after_patch` 注入崩溃 |
+
+`.env` 由 CLI 自动加载（`python3 -m alwayson ...`）；直接 `import alwayson` 的嵌入式用法请自行 `load_dotenv()` 或通过环境变量注入。
 
 ---
 
@@ -299,7 +339,7 @@ export AOA_MODEL=my-model
 python3 -m unittest discover -s tests -v
 ```
 
-18 个测试覆盖：Inbox 去重、规则过滤、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃后恢复、HTTP 归一化。
+25 个测试覆盖：Inbox 去重、规则过滤、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
 
 ---
 

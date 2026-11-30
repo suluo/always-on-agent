@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: demo demo-all ambient digest async chaos serve test status clean
+.PHONY: demo demo-all ambient digest async chaos serve test status connect doctor clean
 
 demo:
 	$(PYTHON) -m alwayson demo incident
@@ -25,6 +25,12 @@ serve:
 
 test:
 	$(PYTHON) -m unittest discover -s tests -v
+
+connect:
+	$(PYTHON) -m alwayson connect --from-dsh
+
+doctor:
+	$(PYTHON) -m alwayson doctor
 
 status:
 	$(PYTHON) -m alwayson status

@@ -168,6 +168,19 @@ class Worker:
                         self._record_tool_result(session_id, task, run_id, messages, call.id, call.name, output)
                         continue
 
+                    if (
+                        task.get("mode") == "speculative"
+                        and call.name == "schedule_followup"
+                    ):
+                        output = (
+                            "ERROR: 主动巡查任务不安排 follow-up；"
+                            "请用 finish(outcome='proposed' 或 'silent') 结束，并保留已交付的建议。"
+                        )
+                        self._record_tool_result(
+                            session_id, task, run_id, messages, call.id, call.name, output
+                        )
+                        continue
+
                     if tool.risk == "high" and task.get("mode") == "speculative":
                         output = (
                             "ERROR: 主动巡查任务不允许执行高风险操作；"

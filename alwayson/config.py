@@ -26,6 +26,18 @@ def load_dotenv(path: str | Path = ".env") -> None:
             os.environ.setdefault(key, value)
 
 
+def _default_base_url() -> str:
+    explicit = os.environ.get("AOA_BASE_URL")
+    if explicit:
+        return explicit
+    kind = (os.environ.get("AOA_LLM") or "mock").lower()
+    if kind in ("deepseek-messages", "deepseek-account", "messages", "dsh"):
+        return "https://api.deepseek.com/anthropic"
+    if kind == "deepseek":
+        return "https://api.deepseek.com/v1"
+    return "https://api.openai.com/v1"
+
+
 def _env_float(name: str, default: float) -> float:
     try:
         return float(os.environ.get(name, default))
@@ -45,16 +57,25 @@ class Settings:
     # Where durable state lives. Everything (SQLite, workspace, logs) is under
     # one directory so the demo can be inspected or deleted atomically.
     home: Path = field(default_factory=lambda: Path(os.environ.get("AOA_HOME", ".alwayson")))
-    # LLM backend: "mock" (offline simulator), "deepseek" or any OpenAI-compatible endpoint.
+    # LLM backend:
+    #   mock              — deterministic offline simulator (default)
+    #   deepseek-messages — DeepSeek official Messages API (also DSH account grants)
+    #   deepseek          — any OpenAI-compatible endpoint (DeepSeek API key or gateway)
+    #   openai            — OpenAI-compatible endpoint
     llm: str = field(default_factory=lambda: os.environ.get("AOA_LLM", "mock"))
     model: str = field(default_factory=lambda: os.environ.get("AOA_MODEL", "deepseek-chat"))
     api_key: str = field(default_factory=lambda: os.environ.get("AOA_API_KEY", os.environ.get("DEEPSEEK_API_KEY", "")))
-    base_url: str = field(
+    base_url: str = field(default_factory=lambda: _default_base_url())
+    # Non-Bearer credential headers: DeepSeek account grants use x-dsh-auth-token.
+    auth_header: str = field(default_factory=lambda: os.environ.get("AOA_AUTH_HEADER", ""))
+    user_id: str = field(default_factory=lambda: os.environ.get("AOA_USER_ID", ""))
+    user_agent: str = field(
         default_factory=lambda: os.environ.get(
-            "AOA_BASE_URL",
-            "https://api.deepseek.com/v1" if os.environ.get("AOA_LLM") == "deepseek" else "https://api.openai.com/v1",
+            "AOA_USER_AGENT",
+            "deepseek-harness/0.2.2-rc.5 (+https://github.com/deepseek-ai/deepseek-harness)",
         )
     )
+    max_tokens: int = field(default_factory=lambda: _env_int("AOA_MAX_TOKENS", 4096))
     # Demo time compression. Timers and simulated model latency are divided by
     # this factor; wall-clock timestamps stay honest.
     speed: float = field(default_factory=lambda: max(0.1, _env_float("AOA_SPEED", 1.0)))
@@ -116,6 +137,7 @@ class Settings:
             "llm": self.llm,
             "model": self.model if self.llm != "mock" else "mock-simulator",
             "speed": self.speed,
+            "auth": self.auth_header or ("bearer" if self.llm != "mock" else "-"),
             "home": str(self.home),
             "workspace": str(self.workspace),
         }

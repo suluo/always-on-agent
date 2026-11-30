@@ -19,7 +19,8 @@
 | `Watchdog` | `watchdog.py` | 心跳超时、停滞任务、审批超时；调用 Runtime 的恢复/升级回调 | 执行恢复本身 |
 | `Sandbox` | `sandbox.py` | 目录 jail；文件读写；正则搜索；shell 超时/黑名单 | 容器隔离 |
 | `DashboardServer` | `server.py` | webhook、审批面板、JSON API | 业务逻辑 |
-| `MockLLM` / `OpenAICompatLLM` | `llm.py` | 同一 `chat()` 接口下的离线策略 / 真实模型 | 工具执行 |
+| `MockLLM` / `DeepSeekMessagesLLM` / `OpenAICompatLLM` | `llm.py` | 同一 `chat()` 接口下的离线策略 / DeepSeek Messages / OpenAI 兼容端点 | 工具执行 |
+| `connect` | `connect.py` | 读取本机 DSH profile 的 provider/model 与账号 grant，生成 0600 的 `.env` | 调用模型 |
 
 依赖方向：`Runtime` → 所有组件；`Router`/`Worker` → `Store` + `LLM` + 工具；`Watchdog`/`Scheduler`/`Outbox` 只依赖 `Store`。没有循环导入。
 
@@ -153,13 +154,14 @@ def worker_run(session_id, events):
 3. **Sandbox** 做路径归一化，禁止逃出 workspace；shell 有超时和危险命令黑名单。这**不是**容器级隔离。
 4. **子进程环境**只传 `PATH/HOME/LANG`，父进程的 API Key 不会进入工具 shell。真实系统仍应使用凭据代理/Vault。
 5. **HTTP** 仅监听 loopback，无鉴权；生产必须加认证与请求签名。
+6. **本机凭据**：`alwayson connect --from-dsh` 会把 DSH 的本地账号 grant 写入 0600 的 `.env`。这只是本机开发便利，不是多租户凭据方案；不要把 `.env` 或 grant 复制到共享环境。
 
 ## 8. 扩展点
 
 | 需求 | 替换/新增 |
 | --- | --- |
 | 接真实 IM / GitHub | 实现 `Channel`（发送）与 webhook 归一化；事件字段见 `ingest_webhook` |
-| 换真实模型 | 实现 `LLM.chat()`；Router 需返回 JSON 决策数组，Worker 用 function calling |
+| 换真实模型 | 实现 `LLM.chat()`；现有 `DeepSeekMessagesLLM`（Messages/tool_use）与 `OpenAICompatLLM`（chat/completions）可参考 |
 | 容器化执行 | 实现 `Sandbox` 的 `read/write/search/shell`；Worker 无需改动 |
 | 多机/多副本 | 把 `Store` 换成 Postgres 实现，事件增加租约（`claimed_until`）与 `SKIP LOCKED`；Outbox 用独立 dispatcher |
 | 更聪明的前台 | Router prompt 中加入团队规则、更多上下文；或用两级模型（小模型过滤、大模型决策） |
@@ -173,9 +175,9 @@ def worker_run(session_id, events):
 
 ## 10. 测试策略
 
-18 个测试全部使用离线 Mock 与临时 SQLite，不依赖网络和外部服务：
+25 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
 
-- 单元：过滤、去重、通知策略、Outbox 重试、压缩、悬空调用修复、Recall、Watchdog。
+- 单元：过滤、去重、通知策略、Outbox 重试、压缩、悬空调用修复、Recall、Watchdog、DSH 凭据解析、Messages 协议转换。
 - 集成：真实 Runtime + 沙箱，走完告警 → 审批 → 发布 → 定时复查 → 沉默；审批拒绝；崩溃恢复。
 - 场景：5 个 demo 本身就是端到端验收，可 `python3 -m alwayson demo all` 重复运行（Mock 确定性）。
 

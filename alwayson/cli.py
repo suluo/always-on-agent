@@ -10,9 +10,11 @@ import urllib.request
 from pathlib import Path
 
 from .config import Settings, load_dotenv
+from .connect import env_values, read_dsh_connection, write_env
 from .console import Console
 from .db import Database
 from .demo.scenarios import SCENARIOS, run as run_demo
+from .llm import build_llm
 from .metrics import collect, lines as summary_lines
 from .server import serve
 from .store import Store
@@ -151,6 +153,50 @@ def cmd_report(args: argparse.Namespace) -> int:
         db.close()
 
 
+def cmd_connect(args: argparse.Namespace) -> int:
+    try:
+        connection = read_dsh_connection()
+    except RuntimeError as exc:
+        print(f"连接失败：{exc}")
+        return 2
+    print("读取到本机 DeepSeek Harness 连接：")
+    for key, value in connection.public().items():
+        print(f"  {key}: {value}")
+    if connection.provider != "deepseek-account":
+        print(
+            f"\n注意：当前 DSH provider 是 {connection.provider!r}，"
+            "下面写入的是本机账号授权；若它不可用于该 provider，请改用 AOA_API_KEY。"
+        )
+    values = env_values(connection)
+    if args.dry_run:
+        print("\n--dry-run：未写入。将设置 AOA_LLM/AOA_BASE_URL/AOA_MODEL/AOA_API_KEY/AOA_AUTH_HEADER/AOA_USER_ID。")
+        return 0
+    env_path = write_env(Path(args.env_file), values)
+    print(f"\n已写入 {env_path}（权限 0600，已加入 .gitignore；密钥不会显示）。")
+    print("现在可以运行：python3 -m alwayson doctor")
+    print("或：python3 -m alwayson demo incident --speed 1")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    settings = Settings()
+    print(f"LLM={settings.llm} model={settings.model} base={settings.base_url}")
+    print(f"credential={'present' if settings.api_key else 'missing'} auth={settings.auth_header or 'default'}")
+    try:
+        llm = build_llm(settings)
+        response = llm.chat(
+            system="You are a connectivity check. Answer with exactly OK.",
+            messages=[{"role": "user", "content": "ping"}],
+            purpose="doctor",
+        )
+    except Exception as exc:
+        print(f"调用失败：{type(exc).__name__}: {exc}")
+        return 1
+    print(f"调用成功：{response.text.strip()[:120]!r}")
+    print(f"usage: {response.usage}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="alwayson",
@@ -215,6 +261,15 @@ def build_parser() -> argparse.ArgumentParser:
     report = sub.add_parser("report", help="打印运行摘要")
     report.add_argument("--home", default=os.environ.get("AOA_HOME", ".alwayson"))
     report.set_defaults(func=cmd_report)
+
+    connect = sub.add_parser("connect", help="读取本机 DSH 的 DeepSeek 连接并写入 .env")
+    connect.add_argument("--from-dsh", action="store_true", default=True)
+    connect.add_argument("--env-file", default=".env")
+    connect.add_argument("--dry-run", action="store_true")
+    connect.set_defaults(func=cmd_connect)
+
+    doctor = sub.add_parser("doctor", help="检查当前模型连接")
+    doctor.set_defaults(func=cmd_doctor)
     return parser
 
 
