@@ -54,7 +54,8 @@ def run_watch(
     directories: list[Path],
     interval: float = 2.0,
     popups: bool = True,
-    popup_timeout: int = 300,
+    popup_timeout: int = 1800,
+    alerts: bool = True,
     ui: bool = True,
     port: int = 8766,
     demo: bool = False,
@@ -66,7 +67,11 @@ def run_watch(
     settings = build_watch_settings(home.expanduser(), port)
     runtime = Runtime(settings, console=console, channel=MemoryChannel())
     channel = DesktopChannel(
-        runtime.store, console, popups=popups, popup_timeout=popup_timeout
+        runtime.store,
+        console,
+        popups=popups,
+        popup_timeout=popup_timeout,
+        alerts=alerts,
     )
     channel.port = port
     channel.runtime = runtime
@@ -83,7 +88,13 @@ def run_watch(
         "Always-on Agent · 本机看护",
         [
             f"监控目录: {', '.join(str(d) for d in directories) or '（无）'}（只读文件名/大小，不读内容）",
-            f"提醒方式: {'macOS 通知 + 确认弹窗' if popups else '仅终端/面板'} · 审批超时 {popup_timeout}s",
+            "提醒方式: "
+            + (
+                ("Always-on Agent 原生弹窗（标题/正文带标识）" if alerts else "Always-on Agent 通知（不阻塞）")
+                + f" · {('直到手动关闭' if popup_timeout <= 0 else f'默认停留 {popup_timeout // 60} 分钟' if popup_timeout % 60 == 0 else f'默认停留 {popup_timeout} 秒')}"
+                if popups
+                else "仅终端/面板"
+            ),
             f"模型: {settings.llm} / {settings.model if settings.llm != 'mock' else 'mock'} · 状态目录: {settings.home}",
             f"面板: http://127.0.0.1:{port}/" if ui else "面板: 关闭（--no-ui）",
             "新建文件、磁盘 <10%、电量 <20% 会进入事件队列；Ctrl+C 退出",

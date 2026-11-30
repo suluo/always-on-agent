@@ -125,6 +125,35 @@ class DesktopRuntimeTest(unittest.TestCase):
         # The approval card is the only user-visible message; confirmation itself is the dialog.
         self.assertEqual(len(self.channel.messages), 1)
 
+    def test_info_alert_is_branded_and_long_lived(self) -> None:
+        rt = self.runtime
+        seen: list[tuple[str, str, int]] = []
+        channel = DesktopChannel(
+            rt.store,
+            self.console,
+            popup_timeout=1800,
+            dialog_fn=lambda question, title, timeout: "确认",
+            alert_fn=lambda body, title, timeout: seen.append((body, title, timeout)) or True,
+            notify_fn=lambda body, title: True,
+        )
+        channel.runtime = rt
+        channel.send(
+            {
+                "id": "msg_test",
+                "channel": "mac:system",
+                "msg_kind": "report",
+                "text": "磁盘剩余 8.5%。",
+                "session_id": None,
+                "task_id": None,
+            }
+        )
+        self.assertEqual(len(seen), 1)
+        body, title, timeout = seen[0]
+        self.assertEqual(title, "Always-on Agent")
+        self.assertIn("【ALWAYS-ON】", body)
+        self.assertIn("不是系统弹窗", body)
+        self.assertEqual(timeout, 1800)
+
     def test_desktop_channel_confirmation_dialog_approves_and_resumes(self) -> None:
         rt = self.runtime
         prompts: list[str] = []
@@ -151,6 +180,7 @@ class DesktopRuntimeTest(unittest.TestCase):
         self.assertEqual(approvals[0]["status"], "approved")
         self.assertTrue(prompts)
         self.assertIn("安装包", prompts[0])
+        self.assertIn("【ALWAYS-ON】", prompts[0])
 
 
 if __name__ == "__main__":

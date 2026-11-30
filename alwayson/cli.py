@@ -196,6 +196,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
         interval=args.interval,
         popups=not args.no_popups,
         popup_timeout=args.popup_timeout,
+        alerts=not args.notify_only,
         ui=not args.no_ui,
         port=args.port,
         demo=args.demo,
@@ -304,8 +305,14 @@ def build_parser() -> argparse.ArgumentParser:
     watch.add_argument("--interval", type=float, default=2.0, help="文件轮询间隔（秒）")
     watch.add_argument("--home", default=".alwayson/watch", help="看护状态目录")
     watch.add_argument("--port", type=int, default=8766, help="备用面板端口（默认 8766）")
-    watch.add_argument("--popup-timeout", type=int, default=300, help="确认弹窗等待秒数")
-    watch.add_argument("--no-popups", action="store_true", help="只写终端/面板，不弹 macOS 通知")
+    watch.add_argument(
+        "--popup-timeout",
+        type=int,
+        default=1800,
+        help="弹窗等待秒数；0=直到手动关闭（默认 1800=30 分钟）",
+    )
+    watch.add_argument("--no-popups", action="store_true", help="只写终端/面板，不弹 macOS 窗口")
+    watch.add_argument("--notify-only", action="store_true", help="非审批提醒用系统通知；审批仍用确认弹窗")
     watch.add_argument("--no-ui", action="store_true", help="不启动备用面板")
     watch.add_argument("--no-system", action="store_true", help="不做磁盘/电量检查")
     watch.add_argument("--demo", action="store_true", help="投递一组演示提醒/确认事件")

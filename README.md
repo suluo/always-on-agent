@@ -202,7 +202,7 @@ always-on-agent/
 │   ├── connect.py       # 读取本机 DSH 的 provider/model/账号授权
 │   ├── prompts.py       # Router / Worker / 压缩提示词
 │   ├── server.py        # webhook + 审批面板 + JSON API
-│   ├── desktop.py       # macOS 通知/弹窗 + 本机文件/系统监控
+│   ├── desktop.py       # Always-on 品牌弹窗 + 本机文件/系统监控
 │   ├── watch.py         # alwayson watch 本机看护编排
 │   ├── cli.py           # demo / serve / send / approve / status / report
 │   └── demo/
@@ -264,8 +264,8 @@ python3 -m alwayson watch --demo
 
 - 监控 `~/Desktop` 和 `~/Downloads` 的**新文件**（只读顶层文件名、大小、时间，不读内容）；
 - 检查磁盘剩余空间（<10% 提醒，<5% 紧急）和电量（<20% 且未充电）；
-- 普通文件/系统提醒 → macOS 通知；
-- `.pkg` / `.dmg` / `.app` / `.command` / `.sh` 等可执行/安装类文件 → 原生确认弹窗：
+- **所有提醒都使用标题为 `Always-on Agent` 的原生弹窗，正文以 `【ALWAYS-ON】` 开头**，并带提示音，避免和系统弹窗混淆；默认停留 **30 分钟**；
+- `.pkg` / `.dmg` / `.app` / `.command` / `.sh` 等可执行/安装类文件 → Always-on 确认弹窗：
   「这个安装包是你预期下载的吗？」选择「确认 / 取消」；
 - 确认结果会回到 Agent 的 Deferred Tool Call 流程，会话继续；确认**不会**自动安装、打开、移动或删除任何文件；
 - 备用面板：`http://127.0.0.1:8766/`，弹窗错过或不可用时可在面板处理审批。
@@ -277,12 +277,13 @@ python3 -m alwayson watch --dirs ~/Desktop,~/Downloads   # 默认值
 python3 -m alwayson watch --no-popups                    # 只写终端/面板
 python3 -m alwayson watch --no-ui                        # 不启动备用面板
 python3 -m alwayson watch --no-system                    # 只监控文件
-python3 -m alwayson watch --popup-timeout 600            # 弹窗等待 10 分钟
+python3 -m alwayson watch --popup-timeout 1800           # 默认 30 分钟；0=直到手动关闭
+python3 -m alwayson watch --notify-only                  # 非审批提醒改用系统通知（不阻塞）
 python3 -m alwayson watch --run-for 60                   # 跑 60 秒后退出
 AOA_LLM=mock python3 -m alwayson watch --demo --no-system # 离线验证链路，不耗模型额度
 ```
 
-首次运行时 macOS 可能要求允许终端/Python 发送通知；若通知或弹窗被系统拦截，终端会提示，且面板仍可处理。本机看护状态独立在 `.alwayson/watch/`，不会和 demo/服务混在一起。
+弹窗标题固定为 `Always-on Agent`，正文第一行是 `【ALWAYS-ON】`，底部注明「不是系统弹窗」。首次运行时 macOS 可能要求允许终端/Python 发送通知；若弹窗被系统拦截，终端会提示，且面板仍可处理。本机看护状态独立在 `.alwayson/watch/`，不会和 demo/服务混在一起。
 
 > 隐私边界：看护只把**文件名、大小、修改时间、目录**作为事件元数据（会进入你当前配置的模型上下文），不读取文件内容、不截屏、不监听剪贴板、不自动执行文件。安装包确认只是一个「是否知悉/预期」的二选一，不是自动处置。
 
@@ -376,7 +377,7 @@ AOA_LLM=mock python3 -m alwayson demo all --speed 10
 python3 -m unittest discover -s tests -v
 ```
 
-32 个测试覆盖：Inbox 去重、规则过滤、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
+33 个测试覆盖：Inbox 去重、规则过滤、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
 
 ---
 

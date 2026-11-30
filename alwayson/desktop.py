@@ -50,20 +50,47 @@ def _human_size(size: int) -> str:
 
 
 # --------------------------------------------------------------------- popups
-DIALOG_SCRIPT = '''
+# Every desktop alert is explicitly branded: title "Always-on Agent" and a
+# 【ALWAYS-ON】 marker in the body. This is the difference between our window and
+# a system dialog, especially when macOS shows the Script Editor icon.
+APPROVAL_ALERT = '''
 on run argv
-  set questionText to item 1 of argv
-  set titleText to item 2 of argv
+  set titleText to item 1 of argv
+  set bodyText to item 2 of argv
   set waitSeconds to item 3 of argv as integer
+  beep 2
   try
-    set answer to display dialog questionText with title titleText buttons {"取消", "确认"} default button "确认" giving up after waitSeconds
-    if gave up of answer then
-      return "timeout"
+    if waitSeconds <= 0 then
+      set answer to display alert titleText message bodyText as warning buttons {"取消", "确认"} default button "确认"
+      return button returned of answer
+    else
+      set answer to display alert titleText message bodyText as warning buttons {"取消", "确认"} default button "确认" giving up after waitSeconds
+      if gave up of answer then
+        return "timeout"
+      end if
+      return button returned of answer
     end if
-    return button returned of answer
   on error number -128
     return "canceled"
   end try
+end run
+'''
+
+INFO_ALERT = '''
+on run argv
+  set titleText to item 1 of argv
+  set bodyText to item 2 of argv
+  set waitSeconds to item 3 of argv as integer
+  beep 1
+  try
+    if waitSeconds <= 0 then
+      display alert titleText message bodyText as informational buttons {"知道了"} default button "知道了"
+    else
+      display alert titleText message bodyText as informational buttons {"知道了"} default button "知道了" giving up after waitSeconds
+    end if
+  on error number -128
+  end try
+  return "ack"
 end run
 '''
 
@@ -71,12 +98,12 @@ NOTIFY_SCRIPT = '''
 on run argv
   set bodyText to item 1 of argv
   set titleText to item 2 of argv
-  display notification bodyText with title titleText subtitle "alwayson"
+  display notification bodyText with title titleText subtitle "ALWAYS-ON · 本机看护" sound name "Glass"
 end run
 '''
 
 
-def _run_osascript(script: str, *args: str, timeout: float = 30.0) -> str:
+def _run_osascript(script: str, *args: str, timeout: float | None = 30.0) -> str:
     command = ["osascript"]
     for line in script.strip().splitlines():
         command += ["-e", line]
@@ -87,18 +114,38 @@ def _run_osascript(script: str, *args: str, timeout: float = 30.0) -> str:
     return proc.stdout.strip()
 
 
-def mac_dialog(question: str, title: str, timeout_s: int = 300) -> str | None:
-    """Return '确认', '取消', 'timeout', or None when the UI is unavailable."""
+def mac_dialog(question: str, title: str = "Always-on Agent", timeout_s: int = 1800) -> str | None:
+    """Return '确认', '取消', 'timeout', or None when the UI is unavailable.
+
+    ``timeout_s <= 0`` waits until the user clicks (no auto-dismiss).
+    """
     try:
         return _run_osascript(
-            DIALOG_SCRIPT, clip(question, 1200), clip(title, 80), str(max(1, int(timeout_s))),
-            timeout=timeout_s + 15,
+            APPROVAL_ALERT,
+            clip(question, 1400),
+            clip(title, 80),
+            str(max(0, int(timeout_s))),
+            timeout=None if timeout_s <= 0 else timeout_s + 20,
         )
     except Exception:
         return None
 
 
-def mac_notify(body: str, title: str = "alwayson") -> bool:
+def mac_info_alert(body: str, title: str = "Always-on Agent", timeout_s: int = 1800) -> bool:
+    try:
+        _run_osascript(
+            INFO_ALERT,
+            clip(body, 1400),
+            clip(title, 80),
+            str(max(0, int(timeout_s))),
+            timeout=None if timeout_s <= 0 else timeout_s + 20,
+        )
+        return True
+    except Exception:
+        return False
+
+
+def mac_notify(body: str, title: str = "Always-on Agent") -> bool:
     try:
         _run_osascript(NOTIFY_SCRIPT, clip(body, 500), title, timeout=10)
         return True
@@ -107,7 +154,7 @@ def mac_notify(body: str, title: str = "alwayson") -> bool:
 
 
 class DesktopChannel:
-    """Outbox channel: terminal + macOS notification; approvals become dialogs."""
+    """Outbox channel: terminal + branded macOS alerts; approvals become dialogs."""
 
     def __init__(
         self,
@@ -115,8 +162,10 @@ class DesktopChannel:
         console: Console,
         *,
         popups: bool = True,
-        popup_timeout: int = 300,
+        popup_timeout: int = 1800,
+        alerts: bool = True,
         dialog_fn: Callable[[str, str, int], str | None] = mac_dialog,
+        alert_fn: Callable[[str, str, int], bool] = mac_info_alert,
         notify_fn: Callable[[str, str], bool] = mac_notify,
     ) -> None:
         self.store = store
@@ -124,26 +173,42 @@ class DesktopChannel:
         self.console_channel = ConsoleChannel(console)
         self.popups = popups
         self.popup_timeout = popup_timeout
+        self.alerts = alerts
         self.dialog_fn = dialog_fn
+        self.alert_fn = alert_fn
         self.notify_fn = notify_fn
+        self.port = 8766
         self.runtime = None  # set by the watch service after Runtime construction
         self._warned = False
+
+    @staticmethod
+    def _window_seconds(timeout: int) -> str:
+        if timeout <= 0:
+            return "直到手动关闭"
+        if timeout % 60 == 0:
+            return f"默认停留 {timeout // 60} 分钟"
+        return f"默认停留 {timeout} 秒"
 
     def send(self, message: dict) -> None:
         self.console_channel.send(message)
         if message["msg_kind"] == "approval_card":
             self._handle_approval(message)
             return
-        title = {
-            "report": "alwayson",
-            "question": "alwayson · 需要你决定",
-            "escalation": "alwayson · 需要处理",
-        }.get(message["msg_kind"], "alwayson")
-        if self.popups:
-            ok = self.notify_fn(message["text"], title)
-            if not ok and not self._warned:
-                self._warned = True
-                self.console.log("NOTE", "macOS 通知不可用；提醒只显示在终端。检查系统通知权限。")
+        if not self.popups:
+            return
+        body = (
+            "【ALWAYS-ON】本机提醒\n\n"
+            f"{message['text']}\n\n"
+            "—— 来自 Always-on Agent 本机看护，不是系统弹窗"
+        )
+        ok = (
+            self.alert_fn(body, "Always-on Agent", self.popup_timeout)
+            if self.alerts
+            else self.notify_fn(message["text"], "Always-on Agent")
+        )
+        if not ok and not self._warned:
+            self._warned = True
+            self.console.log("NOTE", "macOS 弹窗/通知不可用；提醒只显示在终端和面板。检查系统通知权限。")
 
     def _handle_approval(self, message: dict) -> None:
         approval = self.store.pending_approval_for_session(message.get("session_id") or "")
@@ -152,20 +217,26 @@ class DesktopChannel:
         args = uj(approval.get("args"), {}) or {}
         question = str(args.get("question") or approval.get("reason") or message["text"])
         detail = str(args.get("detail") or "").strip()
-        prompt = question + (f"\n\n{detail}" if detail else "")
+        body = (
+            "【ALWAYS-ON】需要你确认\n\n"
+            f"{question}\n"
+            + (f"\n{detail}\n" if detail else "")
+            + f"\n审批单：{approval['id']} · {self._window_seconds(self.popup_timeout)}\n"
+            "—— 来自 Always-on Agent 本机看护，不是系统弹窗"
+        )
         if not self.popups:
             self.console.log(
                 "APPROVAL",
-                f"弹窗已关闭；请在 http://127.0.0.1:{getattr(self, 'port', 8766)}/ 或 CLI 处理 {approval['id']}",
+                f"弹窗已关闭；请在 http://127.0.0.1:{self.port}/ 或 CLI 处理 {approval['id']}",
             )
             return
-        result = self.dialog_fn(prompt, "alwayson · 需要你确认", self.popup_timeout)
+        result = self.dialog_fn(body, "Always-on Agent", self.popup_timeout)
         if result is None:
             if not self._warned:
                 self._warned = True
                 self.console.log(
                     "APPROVAL",
-                    f"无法显示 macOS 弹窗；审批 {approval['id']} 仍待处理（可用面板/CLI）。",
+                    f"无法显示 Always-on 弹窗；审批 {approval['id']} 仍待处理（可用面板/CLI）。",
                 )
             return
         approved = result == "确认"
@@ -175,7 +246,7 @@ class DesktopChannel:
                 self.runtime.approve(
                     approval["id"],
                     approved=approved,
-                    by="macOS 弹窗",
+                    by="Always-on 弹窗",
                     note=note,
                 )
         except Exception as exc:
