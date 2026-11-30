@@ -9,6 +9,8 @@
 | `Store` | `store.py` | 所有 SQL；事件去重/claim；任务、会话、审批、Outbox 状态；启动恢复 | 业务判断 |
 | `Runtime` | `runtime.py` | 组合根；pump/scheduler/outbox/watchdog 线程；Worker/Router 线程池；启动/停止 | 提示词策略 |
 | `RulesFilter` | `filters.py` | 第一级过滤：空消息、机器人、社交噪音、突发重复、未授权 | 语义判断 |
+| `Inbox` | `inbox.py` | 第二级价值评分：drop/digest/wake；事件价值分与 triage 状态 | 创建任务 |
+| `DigestService` | `digest.py` | 低价值事件按 subject 合并为一条 Outbox 摘要 | 调用模型 |
 | `Router` | `router.py` | 批处理、语义过滤、`act/attach/ignore/speculate`、创建 Task/Session、Thread 订阅 | 执行工具、直接回复 |
 | `Worker` | `worker.py` | 单任务 ReAct Run；上下文构建；工具调用；审批挂起；完成/阻塞 | 创建其他任务 |
 | `SessionContext` | `context.py` | 日志 → 模型消息；压缩；artifact 溢出；悬空 tool_call 修复 | 业务状态 |
@@ -20,7 +22,7 @@
 | `Sandbox` | `sandbox.py` | 目录 jail；文件读写；正则搜索；shell 超时/黑名单 | 容器隔离 |
 | `DashboardServer` | `server.py` | webhook、审批面板、JSON API | 业务逻辑 |
 | `MockLLM` / `DeepSeekMessagesLLM` / `OpenAICompatLLM` | `llm.py` | 同一 `chat()` 接口下的离线策略 / DeepSeek Messages / OpenAI 兼容端点 | 工具执行 |
-| `DesktopChannel` / `LocalEventWatcher` / `watch` | `desktop.py`, `watch.py` | Always-on 品牌弹窗（标题/ALWAYS-ON 标识）；新文件与磁盘/电量事件；备用面板 | 读取文件内容、自动处置 |
+| `DesktopChannel` / `LocalEventWatcher` / `watch` | `desktop.py`, `watch.py` | Always-on 品牌弹窗/摘要通知；新文件与磁盘/电量事件；备用面板 | 读取文件内容、自动处置 |
 | `connect` | `connect.py` | 读取本机 DSH profile 的 provider/model 与账号 grant，生成 0600 的 `.env` | 调用模型 |
 
 依赖方向：`Runtime` → 所有组件；`Router`/`Worker` → `Store` + `LLM` + 工具；`Watchdog`/`Scheduler`/`Outbox` 只依赖 `Store`。没有循环导入。
@@ -29,7 +31,7 @@
 
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
-| `events` | `dedupe_key UNIQUE`, `status`, `session_id`, `thread_key`, `subject`, `attempts`, `available_at` | 持久 Event Inbox；`status ∈ queued/claimed/done/failed/dead/filtered/ignored` |
+| `events` | `dedupe_key UNIQUE`, `status`, `value_score`, `value_reason`, `triaged_at`, `digest_id`, `session_id`, `thread_key`, `subject`, `attempts`, `available_at` | 持久 Event Inbox；`status ∈ queued/claimed/done/failed/dead/filtered/ignored/digested` |
 | `threads` | `key`, `subscribed_session`, `task_id`, `subject` | Thread 与 Worker 的订阅关系（直通） |
 | `tasks` | `mode(normal/speculative)`, `status`, `owner_session`, `progress`, `result` | 工作项；`status ∈ open/active/waiting_approval/blocked/done/silent/proposed/failed` |
 | `sessions` | `role(router/worker)`, `status`, `summary`, `compacted_until`, `last_heartbeat` | 持久会话状态；`status ∈ idle/running/waiting_approval` |
@@ -37,7 +39,7 @@
 | `runs` | `session_id`, `trigger_event_id`, `status`, `steps`, `tokens_*` | 一次唤醒 |
 | `timers` | `kind(followup/schedule)`, `fire_at`, `interval_s`, `session_id`, `prompt` | 未来计划 |
 | `approvals` | `tool`, `call_id`, `args`, `risk`, `status` | Deferred Tool Call；`pending/approved/denied` |
-| `outbox` | `channel`, `msg_kind`, `dedupe_key UNIQUE`, `status`, `attempts` | 待投递消息；`pending/sending/sent/dead` |
+| `outbox` | `channel`, `msg_kind`, `dedupe_key UNIQUE`, `status`, `attempts` | 待投递消息；`pending/sending/sent/dead`；摘要 `msg_kind=digest` |
 | `memory` | `(scope,key)` 主键, `pinned` | `instruction/note/sent` |
 | `artifacts` | `kind`, `body` | 溢出的工具输出、后台任务输出 |
 | `jobs` | `command`, `status`, `output` | 异步 ReAct |
@@ -175,11 +177,27 @@ def worker_run(session_id, events):
 - Anthropic 的托管实现强调 brain/hands/session 三个可替换接口与凭据代理；本项目把三者拆成 `Worker`/`Sandbox`/`Session Log`，但凭据层用最小环境变量做了简化。
 - 两篇设计都强调“通知要克制”。本项目用 `NotificationGate`（置信度、去重、主动任务阈值）+ `finish(quiet)` 表达；生产还需要评测驱动的通知策略。
 
-## 10. 测试策略
+## 10. Inbox / Outbox 值域
 
-33 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
+`Inbox.score()` 是一个确定性的预算函数，不调用模型：
 
-- 单元：过滤、去重、通知策略、Outbox 重试、压缩、悬空调用修复、Recall、Watchdog、DSH 凭据解析、Messages 协议转换、本机文件监控、桌面确认弹窗。
+| 信号 | 作用 |
+| --- | --- |
+| `needs_decision` / 审批 / timer / job | 直接 `wake`（系统事件） |
+| `alert` / `ci_failed` | 基础 0.85 |
+| 明确 @ / mention | +0.30 |
+| 直接请求 / 运维关键词 | 各 +0.15 |
+| 含糊措辞（听说/可能） | -0.25 |
+| 社交/回执 | -0.35 |
+| 已有活跃任务的主题 | +0.10 |
+
+分档：`< AOA_INBOX_DROP` 丢弃；`< AOA_INBOX_WAKE` 进摘要；否则唤醒 Router。摘要按 subject 合并（多个目录的本地文件只发一条），Outbox 再做去重、优先级和重试。看护模式下，普通文件默认 `digest`，只有安装类文件和系统告警会唤醒模型。
+
+## 11. 测试策略
+
+38 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
+
+- 单元：规则过滤、Inbox 价值评分、摘要合并、Outbox 重试、通知策略、压缩、悬空调用修复、Recall、Watchdog、DSH 凭据解析、Messages 协议转换、本机文件监控、桌面确认弹窗。
 - 集成：真实 Runtime + 沙箱，走完告警 → 审批 → 发布 → 定时复查 → 沉默；审批拒绝；崩溃恢复。
 - 场景：5 个 demo 本身就是端到端验收，可 `python3 -m alwayson demo all` 重复运行（Mock 确定性）。
 

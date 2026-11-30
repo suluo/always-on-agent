@@ -112,6 +112,83 @@ class Store:
             (stage, reason, now_iso(), event_id),
         )
 
+    def set_event_value(self, event_id: str, score: float, reason: str) -> None:
+        self.db.x(
+            "UPDATE events SET value_score=?, value_reason=?, triaged_at=? WHERE id=?",
+            (round(float(score), 3), reason[:600], now_iso(), event_id),
+        )
+
+    def mark_event_digested(self, event_id: str, score: float, reason: str) -> None:
+        self.db.x(
+            """UPDATE events SET status='digested', value_score=?, value_reason=?,
+                   triaged_at=?, finished_at=? WHERE id=?""",
+            (round(float(score), 3), reason[:600], now_iso(), now_iso(), event_id),
+        )
+
+    def digested_events(self, cutoff: str, limit: int = 200) -> list[dict]:
+        return self.db.q(
+            """SELECT * FROM events WHERE status='digested' AND digest_id IS NULL
+               AND created_at<=? ORDER BY created_at LIMIT ?""",
+            (cutoff, limit),
+        )
+
+    def mark_events_digested(self, event_ids: list[str], digest_id: str) -> int:
+        if not event_ids:
+            return 0
+        marks = ",".join("?" for _ in event_ids)
+        return self.db.x(
+            f"UPDATE events SET digest_id=? WHERE id IN ({marks}) AND status='digested'",
+            (digest_id, *event_ids),
+        )
+
+    def inbox_stats(self) -> dict:
+        status_counts = {
+            row["status"]: int(row["n"])
+            for row in self.db.q("SELECT status, COUNT(*) AS n FROM events GROUP BY status")
+        }
+        stages = {
+            row["filter_stage"] or "unknown": int(row["n"])
+            for row in self.db.q(
+                "SELECT filter_stage, COUNT(*) AS n FROM events WHERE status='filtered' GROUP BY filter_stage"
+            )
+        }
+        return {
+            "queued": status_counts.get("queued", 0),
+            "claimed": status_counts.get("claimed", 0),
+            "done": status_counts.get("done", 0),
+            "ignored": status_counts.get("ignored", 0),
+            "filtered": status_counts.get("filtered", 0),
+            "filtered_rule": stages.get("rule", 0),
+            "filtered_value": stages.get("value", 0),
+            "digested": status_counts.get("digested", 0),
+            "digest_pending": int(
+                self.db.scalar(
+                    "SELECT COUNT(*) FROM events WHERE status='digested' AND digest_id IS NULL"
+                )
+            ),
+            "failed": status_counts.get("failed", 0) + status_counts.get("dead", 0),
+            "total": sum(status_counts.values()),
+        }
+
+    def outbox_stats(self) -> dict:
+        status_counts = {
+            row["status"]: int(row["n"])
+            for row in self.db.q("SELECT status, COUNT(*) AS n FROM outbox GROUP BY status")
+        }
+        kind_counts = {
+            row["msg_kind"]: int(row["n"])
+            for row in self.db.q("SELECT msg_kind, COUNT(*) AS n FROM outbox GROUP BY msg_kind")
+        }
+        return {
+            "pending": status_counts.get("pending", 0),
+            "sending": status_counts.get("sending", 0),
+            "sent": status_counts.get("sent", 0),
+            "dead": status_counts.get("dead", 0),
+            "digests": kind_counts.get("digest", 0),
+            "approvals": kind_counts.get("approval_card", 0),
+            "total": sum(status_counts.values()),
+        }
+
     def fail_event(self, event_id: str, error: str, max_attempts: int = 4) -> str:
         row = self.get_event(event_id)
         if not row:
@@ -786,6 +863,9 @@ class Store:
                     self.db.scalar("SELECT COUNT(*) FROM outbox WHERE status='pending'")
                 ),
             },
+            "inbox": self.inbox_stats(),
+            "outbox": self.outbox_stats(),
+            "recent_events": self.recent_events(20),
             "metrics": self.metric_totals(),
             "queued_events": self.db.q(
                 "SELECT * FROM events WHERE status IN ('queued','claimed') ORDER BY created_at DESC LIMIT 20"

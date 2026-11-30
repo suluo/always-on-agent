@@ -196,6 +196,15 @@ class DesktopChannel:
             return
         if not self.popups:
             return
+        if message["msg_kind"] == "digest":
+            ok = self.notify_fn(
+                f"【ALWAYS-ON】收件箱摘要\n{message['text']}",
+                "Always-on Agent · 收件箱摘要",
+            )
+            if not ok and not self._warned:
+                self._warned = True
+                self.console.log("NOTE", "macOS 通知不可用；摘要只显示在终端和面板。")
+            return
         body = (
             "【ALWAYS-ON】本机提醒\n\n"
             f"{message['text']}\n\n"

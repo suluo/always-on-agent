@@ -88,6 +88,8 @@ class DesktopRuntimeTest(unittest.TestCase):
             watchdog_interval=0.1,
             stall_seconds=10.0,
             max_steps=8,
+            inbox_debounce=0.0,
+            digest_interval=3600.0,
         )
         self.console = Console(quiet=True)
         self.channel = MemoryChannel()

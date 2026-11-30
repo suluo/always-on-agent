@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: demo demo-all ambient digest async chaos serve test status connect doctor watch clean
+.PHONY: demo demo-all ambient burst digest async chaos serve test status connect doctor watch clean
 
 demo:
 	$(PYTHON) -m alwayson demo incident
@@ -10,6 +10,9 @@ demo-all:
 
 ambient:
 	$(PYTHON) -m alwayson demo ambient
+
+burst:
+	$(PYTHON) -m alwayson demo burst
 
 digest:
 	$(PYTHON) -m alwayson demo digest

@@ -76,6 +76,11 @@ class Settings:
         )
     )
     max_tokens: int = field(default_factory=lambda: _env_int("AOA_MAX_TOKENS", 4096))
+    # Inbox value budget: drop/digest/wake before paying for a model call.
+    inbox_debounce: float = field(default_factory=lambda: _env_float("AOA_INBOX_DEBOUNCE", 0.5))
+    inbox_wake: float = field(default_factory=lambda: _env_float("AOA_INBOX_WAKE", 0.5))
+    inbox_drop: float = field(default_factory=lambda: _env_float("AOA_INBOX_DROP", 0.2))
+    digest_interval: float = field(default_factory=lambda: _env_float("AOA_DIGEST_INTERVAL", 15.0))
     # Demo time compression. Timers and simulated model latency are divided by
     # this factor; wall-clock timestamps stay honest.
     speed: float = field(default_factory=lambda: max(0.1, _env_float("AOA_SPEED", 1.0)))

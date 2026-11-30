@@ -48,6 +48,10 @@ CREATE TABLE IF NOT EXISTS events (
     status TEXT NOT NULL DEFAULT 'queued',
     filter_stage TEXT,
     filter_reason TEXT,
+    value_score REAL NOT NULL DEFAULT 0,
+    value_reason TEXT,
+    triaged_at TEXT,
+    digest_id TEXT,
     session_id TEXT,
     task_id TEXT,
     priority INTEGER NOT NULL DEFAULT 0,
@@ -60,6 +64,7 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS idx_events_status ON events(status, available_at);
 CREATE INDEX IF NOT EXISTS idx_events_thread ON events(thread_key, created_at);
+CREATE INDEX IF NOT EXISTS idx_events_digest ON events(status, digest_id, created_at);
 
 CREATE TABLE IF NOT EXISTS threads (
     key TEXT PRIMARY KEY,
@@ -257,8 +262,25 @@ class Database:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA busy_timeout=15000")
         self._conn.executescript(SCHEMA)
+        self._ensure_columns()
         self._conn.execute(
-            "INSERT OR REPLACE INTO schema_meta(key, value) VALUES('version', '1')"
+            "INSERT OR REPLACE INTO schema_meta(key, value) VALUES('version', '2')"
+        )
+
+    def _ensure_columns(self) -> None:
+        """Add inbox-triage columns to databases created before they existed."""
+        additions = {
+            "value_score": "REAL NOT NULL DEFAULT 0",
+            "value_reason": "TEXT",
+            "triaged_at": "TEXT",
+            "digest_id": "TEXT",
+        }
+        columns = {row[1] for row in self._conn.execute("PRAGMA table_info(events)")}
+        for name, ddl in additions.items():
+            if name not in columns:
+                self._conn.execute(f"ALTER TABLE events ADD COLUMN {name} {ddl}")
+        self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_events_digest ON events(status, digest_id, created_at)"
         )
 
     @classmethod

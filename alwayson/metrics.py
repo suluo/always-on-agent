@@ -33,6 +33,8 @@ def collect(store: Store) -> dict:
         "SELECT json_extract(tags, '$.name') AS tool, SUM(value) AS n FROM metrics "
         "WHERE name='tool_calls' GROUP BY tool ORDER BY n DESC"
     )
+    inbox = store.inbox_stats()
+    outbox = store.outbox_stats()
     return {
         "metrics": metrics,
         "tasks_total": len(tasks),
@@ -46,7 +48,15 @@ def collect(store: Store) -> dict:
         "notifications_queued": int(metrics.get("notifications_queued", 0)),
         "notifications_suppressed": int(metrics.get("notifications_suppressed", 0)),
         "silent_runs": int(metrics.get("runs_silent", 0)),
-        "filtered_rule": int(metrics.get("events_filtered", 0)),
+        "filtered_rule": inbox["filtered_rule"],
+        "value_dropped": inbox["filtered_value"],
+        "digested": inbox["digested"],
+        "digest_pending": inbox["digest_pending"],
+        "inbox_queued": inbox["queued"],
+        "woken": int(metrics.get("events_woken", 0)),
+        "outbox_digests": outbox["digests"],
+        "outbox_pending": outbox["pending"],
+        "outbox_sent": outbox["sent"],
         "filtered_semantic": int(metrics.get("filtered_semantic", 0)),
         "deduplicated": int(metrics.get("events_duplicate", 0)),
         "events_ingested": store.count_events(),
@@ -74,8 +84,11 @@ def lines(store: Store) -> list[str]:
         f"任务 {data['tasks_finished']}/{data['tasks_total']} 完成 · p50 {data['task_p50']:.1f}s · "
         f"p95 {data['task_p95']:.1f}s · 主动巡查 {data['speculative']}",
         f"运行 {data['runs']} 次 · 步数 {data['steps']} · tokens≈{data['tokens']} · 工具 {tool_text}",
-        f"事件总数 {data['events_ingested']} · 规则层拦截 {data['filtered_rule']} · 语义层忽略 "
-        f"{data['filtered_semantic']} · 去重 {data['deduplicated']}",
+        f"收件箱：{data['events_ingested']} 事件 · 规则丢弃 {data['filtered_rule']} · 价值丢弃 "
+        f"{data['value_dropped']} · 摘要 {data['digested']}（待合并 {data['digest_pending']}）· "
+        f"模型唤醒 {data['woken']} · 语义忽略 {data['filtered_semantic']}",
+        f"发件箱：待投递 {data['outbox_pending']} · 已发送 {data['outbox_sent']} · 摘要 {data['outbox_digests']} · "
+        f"审批卡 {data['metrics'].get('approvals_requested', 0):.0f}",
         f"路由 {data['router_batches']} 批（共 {data['router_batch_size']} 事件）· 线程直通 "
         f"{data['router_passthrough']} · 审批 {data['approvals_resolved']}/{data['approvals_requested']}",
         f"注意力：发出消息 {data['messages_sent']} · 抑制 {data['notifications_suppressed']} · "

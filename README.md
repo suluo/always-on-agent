@@ -37,7 +37,7 @@ python3 -m alwayson demo
 想看全部机制：
 
 ```bash
-python3 -m alwayson demo all     # 5 个场景，约 15 秒
+python3 -m alwayson demo all     # 6 个场景，约 20 秒
 python3 -m alwayson demo ambient # 主动巡查：该说话时说话，没结论就闭嘴
 python3 -m alwayson demo chaos   # 注入 Worker 崩溃，看 Watchdog 恢复
 ```
@@ -62,7 +62,7 @@ python3 -m alwayson status --home .alwayson
 
 ---
 
-## 五个演示场景
+## 六个演示场景
 
 | 场景 | 故事 | 演示的机制 |
 | --- | --- | --- |
@@ -70,9 +70,47 @@ python3 -m alwayson status --home .alwayson
 | `ambient` | 没人 @ Agent，只是有人在群里讨论“下单转圈” | Speculative Execution、主动调查、有结论才汇报、没结论保持沉默 |
 | `digest` | 周期性巡检摘要 | 循环 Timer → 事件 → Router → Worker，只发一次不刷屏 |
 | `async` | 让 Agent 跑完整回归 | 异步 ReAct：`start_job` 立即返回 Started，本轮休眠，作业完成后作为新事件唤醒 |
+| `burst` | 8 个事件同时到达：告警、文件、闲聊、完成回执 | Inbox 价值过滤、去抖批处理、Outbox 摘要合并、ROI 指标 |
 | `chaos` | Worker 在改完代码后突然崩溃 | Watchdog：心跳停止 → run 标记中断 → 重投事件 → 从会话日志断点续跑 |
 
 每个场景使用独立的状态目录（`.alwayson/demos/<scenario>-<timestamp>/`），可以直接用 `sqlite3` 检查所有表。
+
+---
+
+## Inbox / Outbox 流水线（ROI）
+
+```text
+event ──► inbox ─────────────────────────────► run ──► outbox ──► user
+          │ 1. 规则过滤：空/机器人/社交/重复/未授权
+          │ 2. 价值评分：drop / digest / wake（不调用模型）
+          │ 3. 0.5s 去抖 + 按 subject/thread 批处理
+          │ 4. 低价值事件按 subject 合并成摘要
+                                             │
+                            只有 wake 才创建 Router/Worker Run
+```
+
+- **drop**：不唤醒模型，只记录原因和价值分，可在 `alwayson inbox`/面板审计。
+- **digest**：进入摘要队列，默认每 15 秒按 subject 合并成**一条** Outbox 消息（不调用模型）。
+- **wake**：进入 Router 批处理；同一 Thread 的后续事件直通 Worker。
+- Outbox 管理：优先级（审批 > 提醒 > 摘要）、去重、重试/死信、摘要合并、投递状态。
+- 管理入口：`alwayson inbox`、`alwayson outbox`、面板 `/api/inbox`、`/api/outbox`。
+
+一次事件洪峰的实测（`demo burst`）：
+
+```text
+8 个事件 → 规则丢弃 2 · 价值丢弃 2 · 摘要 2（1 条摘要消息）· 模型唤醒 2 · Run 4
+```
+
+也就是说：**8 个事件只花了 2 次模型唤醒**，其余在 Inbox/Outbox 层被过滤或合并。
+
+关键参数：
+
+```bash
+AOA_INBOX_WAKE=0.5        # >= 此分数才唤醒模型
+AOA_INBOX_DROP=0.2        # < 此分数直接丢弃
+AOA_INBOX_DEBOUNCE=0.5    # 收件箱去抖窗口（秒）
+AOA_DIGEST_INTERVAL=15    # 摘要合并周期（秒）
+```
 
 ---
 
@@ -212,6 +250,7 @@ always-on-agent/
 ├── tests/test_runtime.py   # 运行时场景测试
 ├── tests/test_desktop.py   # 本机监控 + 弹窗审批测试
 ├── tests/test_connect.py   # DSH 连接读取 + Messages 协议测试
+├── tests/test_inbox.py     # 价值过滤 + 摘要合并测试
 ├── pyproject.toml
 └── Makefile
 ```
@@ -246,7 +285,7 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 | POST | `/api/approvals/<id>` | `approve` / `deny`；表单或 JSON |
 | GET | `/api/status` | 任务、审批、消息、事件计数与指标 |
 | GET | `/api/metrics` | 运行摘要 + 原始指标 |
-| GET | `/api/events`、`/api/outbox` | 最近事件与投递记录 |
+| GET | `/api/inbox`、`/api/outbox` | 收件箱事件/价值过滤、发件箱摘要/投递状态 |
 
 服务默认只绑定 `127.0.0.1`，没有鉴权，**只用于本地 demo**。
 
@@ -264,7 +303,8 @@ python3 -m alwayson watch --demo
 
 - 监控 `~/Desktop` 和 `~/Downloads` 的**新文件**（只读顶层文件名、大小、时间，不读内容）；
 - 检查磁盘剩余空间（<10% 提醒，<5% 紧急）和电量（<20% 且未充电）；
-- **所有提醒都使用标题为 `Always-on Agent` 的原生弹窗，正文以 `【ALWAYS-ON】` 开头**，并带提示音，避免和系统弹窗混淆；默认停留 **30 分钟**；
+- 审批/重要提醒使用标题为 `Always-on Agent` 的原生弹窗，正文以 `【ALWAYS-ON】` 开头，并带提示音，默认停留 **30 分钟**；
+- 低价值文件摘要使用同样带 `Always-on Agent · 收件箱摘要` 标识的通知（不阻塞）；
 - `.pkg` / `.dmg` / `.app` / `.command` / `.sh` 等可执行/安装类文件 → Always-on 确认弹窗：
   「这个安装包是你预期下载的吗？」选择「确认 / 取消」；
 - 确认结果会回到 Agent 的 Deferred Tool Call 流程，会话继续；确认**不会**自动安装、打开、移动或删除任何文件；
@@ -342,7 +382,7 @@ export AOA_MODEL=deepseek-chat
 
 真实模型模式下，Router 输出 JSON 决策、Worker 使用 function calling/tool_use；解析失败会退避重试。`demo` 场景会自动放宽 Watchdog 的心跳阈值，但仍建议 `--speed 1`，否则定时器会被压缩、模型调用却不会变快。
 
-`demo all` 会连跑 5 个场景；真实模型下建议先单跑 `incident` / `ambient`，其余场景用 `AOA_LLM=mock` 验证机制，避免不必要的模型消耗：
+`demo all` 会连跑 6 个场景；真实模型下建议先单跑 `incident` / `ambient`，其余场景用 `AOA_LLM=mock` 验证机制，避免不必要的模型消耗：
 
 ```bash
 AOA_LLM=mock python3 -m alwayson demo all --speed 10
@@ -363,6 +403,10 @@ AOA_LLM=mock python3 -m alwayson demo all --speed 10
 | `AOA_HOME` | `.alwayson` | 状态目录（SQLite + workspace + logs） |
 | `AOA_MAX_STEPS` | `14` | 单次 Run 的工具步数上限 |
 | `AOA_TOKEN_BUDGET` | `7000` | 上下文预算（粗略字符估算） |
+| `AOA_INBOX_DEBOUNCE` | `0.5` | 收件箱去抖/批处理窗口（秒） |
+| `AOA_INBOX_WAKE` | `0.5` | 价值分达到此值才唤醒模型 |
+| `AOA_INBOX_DROP` | `0.2` | 价值分低于此值直接丢弃 |
+| `AOA_DIGEST_INTERVAL` | `15` | 低价值事件合并为摘要的周期（秒） |
 | `AOA_STALE_SECONDS` | `90` | Watchdog 心跳阈值 |
 | `AOA_APPROVAL_TTL` | `3600` | 审批超时（秒），超时自动拒绝 |
 | `AOA_CHAOS` | 空 | `crash_after_patch` 注入崩溃 |
@@ -377,7 +421,7 @@ AOA_LLM=mock python3 -m alwayson demo all --speed 10
 python3 -m unittest discover -s tests -v
 ```
 
-33 个测试覆盖：Inbox 去重、规则过滤、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
+38 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
 
 ---
 

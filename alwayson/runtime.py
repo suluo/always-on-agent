@@ -16,6 +16,7 @@ from __future__ import annotations
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from typing import Any, Callable
 
 from .approvals import Approvals
@@ -23,7 +24,9 @@ from .config import Settings
 from .console import Console
 from .context import SessionContext
 from .db import Database
+from .digest import DigestService
 from .filters import RulesFilter
+from .inbox import Inbox
 from .llm import LLM, build_llm
 from .memory import ChainOfRecall, Memory
 from .outbox import Channel, CompositeChannel, ConsoleChannel, JsonlChannel, NotificationGate, Outbox
@@ -32,7 +35,7 @@ from .sandbox import Sandbox
 from .store import Store
 from .timers import Scheduler
 from .tools import execute_tool
-from .util import clip, j, now_iso, uj
+from .util import clip, iso, j, now_iso, uj, utcnow
 from .watchdog import Watchdog
 from .worker import SimulatedCrash, TERMINAL_STATUSES, Worker
 
@@ -76,6 +79,8 @@ class Runtime:
         self.context = SessionContext(self.store, settings, self.llm)
         self.scheduler = Scheduler(self.store, settings, self.console)
         self.filters = RulesFilter(self.store)
+        self.inbox = Inbox(self.store, settings, self.console)
+        self.digests = DigestService(self.store, settings, self.console)
         self.metrics_provider = metrics_provider
         if settings.chaos == "crash_after_patch":
             self.store.kv_set("chaos:crash_once", "1")
@@ -189,6 +194,7 @@ class Runtime:
         for name, target in (
             ("pump", self._pump_loop),
             ("scheduler", self._scheduler_loop),
+            ("digest", self._digest_loop),
             ("outbox", self._outbox_loop),
             ("watchdog", self._watchdog_loop),
         ):
@@ -222,6 +228,14 @@ class Runtime:
                 self.console.log("WORKER", f"pump error: {type(exc).__name__}: {exc}")
             self._stop.wait(0.03)
 
+    def _digest_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self.digests.tick()
+            except Exception as exc:
+                self.console.log("DIGEST", f"digest error: {type(exc).__name__}: {exc}")
+            self._stop.wait(0.5)
+
     def _scheduler_loop(self) -> None:
         while not self._stop.is_set():
             try:
@@ -251,6 +265,7 @@ class Runtime:
     def step(self) -> int:
         """One deterministic iteration, useful for tests and ``settle()``."""
         self.scheduler.tick()
+        self.digests.tick()
         submitted = self.pump_once()
         self.outbox.flush()
         self.watchdog.tick()
@@ -269,6 +284,7 @@ class Runtime:
         already subscribed by a Worker bypass the Router entirely.
         """
         now = now_iso()
+        triage_cutoff = iso(utcnow() - timedelta(seconds=max(0.0, float(self.settings.inbox_debounce))))
         groups: dict[str, list[dict]] = {}
         passthrough_sessions: set[str] = set()
         router_candidates: list[dict] = []
@@ -296,6 +312,19 @@ class Runtime:
                 )
                 continue
 
+            # Value budget: drop/digest before paying for any model call. System
+            # events (approval/timer/job/watchdog) bypass it. Once triaged, an
+            # event keeps its score and does not get re-charged on the next tick.
+            if (
+                not system_event
+                and int(event.get("attempts") or 0) == 0
+                and not event.get("triaged_at")
+            ):
+                triage = self.inbox.triage(event)
+                if triage.action != "wake":
+                    continue
+                event = self.store.get_event(event["id"]) or event
+
             session_id: str | None = None
             direct = False
             if event.get("session_id"):
@@ -316,6 +345,10 @@ class Runtime:
                     direct = True
 
             if session_id is None:
+                # Small debounce window: a burst of events becomes one Router
+                # batch instead of one model call per event.
+                if event.get("created_at") and event["created_at"] > triage_cutoff:
+                    continue
                 router_candidates.append(event)
                 if len(router_candidates) >= self.settings.router_batch:
                     break

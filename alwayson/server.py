@@ -37,7 +37,7 @@ def _local_time(value: str | None) -> str:
 def _status_class(status: str) -> str:
     if status in ("done", "sent", "active", "approved"):
         return "ok"
-    if status in ("waiting_approval", "pending", "blocked", "proposed", "idle"):
+    if status in ("waiting_approval", "pending", "queued", "claimed", "blocked", "proposed", "idle"):
         return "warn"
     if status in ("failed", "dead", "denied", "interrupted"):
         return "bad"
@@ -51,13 +51,16 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
     approvals = snapshot["approvals"]
     tasks = snapshot["tasks"]
     messages = snapshot["messages"]
-    events = snapshot["queued_events"]
+    events = snapshot.get("recent_events") or snapshot["queued_events"]
+    inbox = snapshot.get("inbox") or {}
+    outbox = snapshot.get("outbox") or {}
     cards = [
+        ("收件箱待处理", inbox.get("queued", counts["queued"]), "warn" if inbox.get("queued") else "muted"),
+        ("价值丢弃", inbox.get("filtered_value", 0), "muted"),
+        ("摘要事件", inbox.get("digested", 0), "muted"),
+        ("待投递", outbox.get("pending", counts["pending_messages"]), "warn" if outbox.get("pending") else "muted"),
         ("活跃任务", counts["tasks_active"], "warn"),
         ("待审批", counts["pending_approvals"], "warn" if counts["pending_approvals"] else "muted"),
-        ("待投递消息", counts["pending_messages"], "muted"),
-        ("事件", counts["events"], "ok"),
-        ("规则拦截", counts["filtered"], "muted"),
         ("运行次数", f"{metrics['runs']} runs", "muted"),
     ]
 
@@ -116,19 +119,30 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
         for msg in reversed(messages[:8])
     )
 
-    event_rows = "".join(
-        f"""<tr><td><small>{_local_time(event['created_at'])}</small></td>
-          <td><span class="chip {_status_class(event['status'])}">{html.escape(event['status'])}</span></td>
-          <td>{html.escape(event['source'])}</td>
-          <td>{html.escape(clip(event['text'], 160))}</td></tr>"""
-        for event in events[:12]
-    )
+    event_rows = ""
+    for event in events[:14]:
+        score = float(event.get("value_score") or 0)
+        reason = event.get("value_reason") or event.get("filter_reason") or ""
+        event_rows += (
+            f"""<tr><td><small>{_local_time(event['created_at'])}</small></td>
+              <td><span class="chip {_status_class(event['status'])}">{html.escape(event['status'])}</span></td>
+              <td>{html.escape(event['source'])}</td>
+              <td>{score:.2f}</td>
+              <td>{html.escape(clip(event['text'], 140))}"""
+            + (f"<br><small>{html.escape(reason)}</small>" if reason else "")
+            + "</td></tr>"
+        )
     event_table = (
-        "<table><thead><tr><th>时间</th><th>状态</th><th>来源</th><th>内容</th></tr></thead><tbody>"
+        "<table><thead><tr><th>时间</th><th>状态</th><th>来源</th><th>价值</th><th>内容 / 过滤原因</th></tr></thead><tbody>"
         + event_rows
         + "</tbody></table>"
         if event_rows
         else '<p class="empty">收件箱为空。</p>'
+    )
+    outbox_summary = (
+        f"<p class='empty'>发件箱：待投递 <b>{outbox.get('pending', 0)}</b> · 已发送 <b>{outbox.get('sent', 0)}</b> · "
+        f"摘要 <b>{outbox.get('digests', 0)}</b> · 审批卡 <b>{outbox.get('approvals', 0)}</b> · "
+        f"死信 <b>{outbox.get('dead', 0)}</b></p>"
     )
 
     metrics_html = "".join(
@@ -186,12 +200,12 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
 
   <section><h2>需要你处理</h2>{approval_table}</section>
   <section><h2>任务</h2>{task_table}</section>
-  <section><h2>最近投递</h2><div class="messages">{message_rows or '<p class="empty">暂无消息。</p>'}</div></section>
-  <section><h2>收件箱 / 直通</h2>{event_table}</section>
+  <section><h2>发件箱 / 投递管理</h2>{outbox_summary}<div class="messages">{message_rows or '<p class="empty">暂无消息。</p>'}</div></section>
+  <section><h2>收件箱 / 价值过滤</h2>{event_table}</section>
 </main>
 <footer>
   自动刷新 3s · <a href="/api/status">/api/status</a> · <a href="/api/metrics">/api/metrics</a> ·
-  webhook: <code>POST /webhook/&lt;source&gt;</code> · 页面只在 127.0.0.1 上服务
+  webhook: <code>POST /webhook/&lt;source&gt;</code> · <a href="/api/inbox">/api/inbox</a> · <a href="/api/outbox">/api/outbox</a> · 页面只在 127.0.0.1 上服务
 </footer>
 </body></html>"""
 
@@ -278,8 +292,16 @@ class DashboardServer:
                         self._json({"summary": summary_lines(runtime.store), "data": collect(runtime.store)})
                     elif path == "/api/events":
                         self._json(runtime.store.recent_events(50))
+                    elif path == "/api/inbox":
+                        self._json({
+                            "stats": runtime.store.inbox_stats(),
+                            "events": runtime.store.recent_events(50),
+                        })
                     elif path == "/api/outbox":
-                        self._json(runtime.store.recent_messages(50))
+                        self._json({
+                            "stats": runtime.store.outbox_stats(),
+                            "messages": runtime.store.recent_messages(50),
+                        })
                     elif path.startswith("/api/approvals/"):
                         approval_id = path.rsplit("/", 1)[-1]
                         approval = runtime.store.get_approval(approval_id)

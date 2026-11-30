@@ -142,6 +142,61 @@ def cmd_status(args: argparse.Namespace) -> int:
         db.close()
 
 
+def cmd_inbox(args: argparse.Namespace) -> int:
+    store, db = _open_store(args.home)
+    try:
+        stats = store.inbox_stats()
+        if args.json:
+            print(json.dumps({"stats": stats, "events": store.recent_events(50)}, ensure_ascii=False, indent=2, default=str))
+            return 0
+        console = Console()
+        console.banner(
+            "收件箱 / 事件管理",
+            [
+                f"待处理 {stats['queued']} · 处理中 {stats['claimed']} · 规则丢弃 {stats['filtered_rule']} · "
+                f"价值丢弃 {stats['filtered_value']} · 摘要 {stats['digested']}（待合并 {stats['digest_pending']}）",
+                f"已完成 {stats['done']} · 语义忽略 {stats['ignored']} · 失败/死信 {stats['failed']} · 总计 {stats['total']}",
+            ],
+        )
+        console.raw("最近事件：")
+        for event in store.recent_events(20):
+            score = float(event.get("value_score") or 0)
+            reason = event.get("value_reason") or event.get("filter_reason") or ""
+            console.raw(
+                f"  {event['id']}  {event['status']:<9} {score:.2f}  {clip(event['text'], 64)}"
+                + (f"  [{clip(reason, 40)}]" if reason else "")
+            )
+        return 0
+    finally:
+        db.close()
+
+
+def cmd_outbox(args: argparse.Namespace) -> int:
+    store, db = _open_store(args.home)
+    try:
+        stats = store.outbox_stats()
+        if args.json:
+            print(json.dumps({"stats": stats, "messages": store.recent_messages(50)}, ensure_ascii=False, indent=2, default=str))
+            return 0
+        console = Console()
+        console.banner(
+            "发件箱 / 投递管理",
+            [
+                f"待投递 {stats['pending']} · 发送中 {stats['sending']} · 已发送 {stats['sent']} · 死信 {stats['dead']}",
+                f"摘要 {stats['digests']} · 审批卡 {stats['approvals']} · 总计 {stats['total']}",
+            ],
+        )
+        console.raw("最近消息：")
+        for message in reversed(store.recent_messages(20)):
+            console.raw(
+                f"  {message['id']}  {message['status']:<7} {message['msg_kind']:<13} "
+                f"{message['channel']:<22} {clip(message['text'], 60)}"
+            )
+        return 0
+    finally:
+        db.close()
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     store, db = _open_store(args.home)
     try:
@@ -290,6 +345,16 @@ def build_parser() -> argparse.ArgumentParser:
     report = sub.add_parser("report", help="打印运行摘要")
     report.add_argument("--home", default=os.environ.get("AOA_HOME", ".alwayson"))
     report.set_defaults(func=cmd_report)
+
+    inbox = sub.add_parser("inbox", help="查看收件箱与价值过滤结果")
+    inbox.add_argument("--home", default=os.environ.get("AOA_HOME", ".alwayson"))
+    inbox.add_argument("--json", action="store_true")
+    inbox.set_defaults(func=cmd_inbox)
+
+    outbox = sub.add_parser("outbox", help="查看发件箱、摘要与投递状态")
+    outbox.add_argument("--home", default=os.environ.get("AOA_HOME", ".alwayson"))
+    outbox.add_argument("--json", action="store_true")
+    outbox.set_defaults(func=cmd_outbox)
 
     connect = sub.add_parser("connect", help="读取本机 DSH 的 DeepSeek 连接并写入 .env")
     connect.add_argument("--from-dsh", action="store_true", default=True)

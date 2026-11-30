@@ -31,6 +31,8 @@ def make_settings(tmp: str, **overrides) -> Settings:
         approval_ttl=120.0,
         token_budget=8000,
         max_steps=14,
+        inbox_debounce=0.0,
+        digest_interval=3600.0,
     )
     values.update(overrides)
     return Settings(**values)

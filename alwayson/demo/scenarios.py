@@ -265,12 +265,108 @@ def run_ambient(speed: float = 4.0, console: Console | None = None) -> Report:
         if second:
             console.log("NOTE", f"search-api: {second['status']} · {clip(second.get('result') or '-', 140)}")
         else:
-            console.log("NOTE", "search-api: 未创建任务（Router 语义层直接忽略模糊传闻），同样保持沉默")
+            console.log("NOTE", "search-api: 未创建任务（Inbox 价值过滤或 Router 语义层忽略了模糊传闻），同样保持沉默")
     finally:
         summary = summary_lines(runtime.store)
         runtime.stop()
     _finish(console, summary, ok)
     return Report("ambient", ok, settings.home, summary)
+
+
+def run_burst(speed: float = 4.0, console: Console | None = None) -> Report:
+    """A burst of simultaneous events: rules -> value filter -> digest -> runs -> outbox."""
+    console = console or Console()
+    settings = _settings("burst", speed)
+    settings.digest_interval = max(0.3, settings.scaled(2.0))
+    settings.inbox_debounce = max(0.05, settings.scaled(1.5))
+    world = DemoWorld(settings, healthy=True)
+    runtime = _seed_instruction(
+        settings, "本机看护：低价值事件只做摘要，不要为每条噪音唤醒模型。", world, console
+    )
+    _banner(
+        console,
+        "事件洪峰：先过滤，再决定是否唤醒模型",
+        settings,
+        world,
+        [
+            "看点：规则过滤 → 价值评分 → 摘要队列 → 少量 Run → 发件箱（摘要/提醒）",
+        ],
+    )
+    runtime.start()
+    ok = False
+    try:
+        events = [
+            dict(
+                source="im", kind="message", thread_key="im:team-checkout", subject="checkout-api",
+                text="帮我跑一遍 checkout 的完整回归（后台跑），跑完总结失败项。",
+                payload={"sender": "开发者-小林", "addressed_to_agent": True},
+            ),
+            dict(
+                source="mac", kind="files_batch", thread_key="mac:files:Desktop", subject="local-files",
+                text="本机文件监控：~/Desktop 新增 report.pdf（1.2 MB）、notes.txt（3 KB）。",
+                payload={"entries": [{"name": "report.pdf", "size": 1_200_000}]},
+            ),
+            dict(
+                source="mac", kind="files_batch", thread_key="mac:files:Downloads", subject="local-files",
+                text="本机文件监控：~/Downloads 新增 archive.zip（48 MB）。",
+                payload={"entries": [{"name": "archive.zip", "size": 48_000_000}]},
+            ),
+            dict(
+                source="im", kind="message", thread_key="im:random", subject="search-api",
+                text="听说搜索页最近有点慢，可能是 CDN 吧，也不确定。",
+                payload={"sender": "产品-阿杜"},
+            ),
+            dict(
+                source="mac", kind="system_alert", thread_key="mac:system", subject="local-system",
+                text="本机系统提醒：磁盘剩余 8.5%，低于 10% 提醒阈值。",
+                payload={},
+            ),
+            dict(
+                source="im", kind="message", thread_key="im:team-checkout", subject=None,
+                text="李四 joined the channel", payload={"sender": "李四"},
+            ),
+            dict(
+                source="im", kind="message", thread_key="im:team-checkout", subject=None,
+                text="+1", payload={"sender": "王五"},
+            ),
+            dict(
+                source="im", kind="message", thread_key="im:team-checkout", subject=None,
+                text="已阅，辛苦了", payload={"sender": "赵六"},
+            ),
+        ]
+        for event in events:
+            runtime.submit_event(**event)
+
+        def finished() -> bool:
+            stats = runtime.store.inbox_stats()
+            metrics = runtime.store.metric_totals()
+            return (
+                stats["queued"] == 0
+                and stats["digest_pending"] == 0
+                and metrics.get("outbox_digests", 0) >= 1
+                and metrics.get("jobs_finished", 0) >= 1
+                and stats["filtered_rule"] >= 2
+                and stats["filtered_value"] >= 2
+                and stats["digested"] >= 2
+            )
+
+        ok = runtime.wait_for(finished, timeout=240 if settings.llm != "mock" else 45)
+        runtime.settle(timeout=20)
+        stats = runtime.store.inbox_stats()
+        metrics = runtime.store.metric_totals()
+        console.log(
+            "NOTE",
+            f"ROI：{len(events)} 个事件 → 规则丢弃 {stats['filtered_rule']} · 价值丢弃 {stats['filtered_value']} · "
+            f"摘要 {stats['digested']}（{int(metrics.get('outbox_digests', 0))} 条摘要消息）· 模型唤醒 "
+            f"{int(metrics.get('events_woken', 0))} · Run {runtime.store.db.scalar('SELECT COUNT(*) FROM runs')}",
+        )
+        if not ok:
+            console.log("NOTE", f"burst 条件未满足：inbox={stats} metrics={{{k: metrics.get(k, 0) for k in ('outbox_digests', 'jobs_finished', 'events_woken')}}}")
+    finally:
+        summary = summary_lines(runtime.store)
+        runtime.stop()
+    _finish(console, summary, ok)
+    return Report("burst", ok, settings.home, summary)
 
 
 def run_digest(speed: float = 4.0, console: Console | None = None) -> Report:
@@ -409,6 +505,7 @@ def run_chaos(speed: float = 4.0, console: Console | None = None) -> Report:
 
 SCENARIOS = {
     "incident": run_incident,
+    "burst": run_burst,
     "ambient": run_ambient,
     "digest": run_digest,
     "async": run_async,

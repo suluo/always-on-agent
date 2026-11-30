@@ -24,6 +24,8 @@ class Style:
 COMPONENTS = {
     "EVENT": Style.CYAN,
     "FILTER": Style.DIM,
+    "INBOX": Style.CYAN,
+    "DIGEST": Style.GREEN,
     "ROUTER": Style.MAGENTA,
     "WORKER": Style.BLUE,
     "TOOL": Style.DIM,
