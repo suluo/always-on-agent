@@ -1,0 +1,184 @@
+# 内部设计
+
+本文是开发者视角的实现说明：组件边界、状态机、并发模型、故障处理与扩展点。概念层的映射见 [README](../README.md)。
+
+## 1. 组件与职责
+
+| 组件 | 文件 | 职责 | 不负责 |
+| --- | --- | --- | --- |
+| `Store` | `store.py` | 所有 SQL；事件去重/claim；任务、会话、审批、Outbox 状态；启动恢复 | 业务判断 |
+| `Runtime` | `runtime.py` | 组合根；pump/scheduler/outbox/watchdog 线程；Worker/Router 线程池；启动/停止 | 提示词策略 |
+| `RulesFilter` | `filters.py` | 第一级过滤：空消息、机器人、社交噪音、突发重复、未授权 | 语义判断 |
+| `Router` | `router.py` | 批处理、语义过滤、`act/attach/ignore/speculate`、创建 Task/Session、Thread 订阅 | 执行工具、直接回复 |
+| `Worker` | `worker.py` | 单任务 ReAct Run；上下文构建；工具调用；审批挂起；完成/阻塞 | 创建其他任务 |
+| `SessionContext` | `context.py` | 日志 → 模型消息；压缩；artifact 溢出；悬空 tool_call 修复 | 业务状态 |
+| `Memory` / `ChainOfRecall` | `memory.py` | 四类长期记忆；Inline & Spill；引用链检索 | 向量检索 |
+| `Scheduler` | `timers.py` | 一次性 follow-up 与循环 schedule → 事件 | 决定该做什么 |
+| `Approvals` | `approvals.py` | 创建审批单、原子决议、注入 tool_result、唤醒会话 | 决定是否需要审批（Worker 依据工具 risk） |
+| `NotificationGate` / `Outbox` | `outbox.py` | 通知预算、去重、低置信度抑制；投递重试 | 生成消息内容 |
+| `Watchdog` | `watchdog.py` | 心跳超时、停滞任务、审批超时；调用 Runtime 的恢复/升级回调 | 执行恢复本身 |
+| `Sandbox` | `sandbox.py` | 目录 jail；文件读写；正则搜索；shell 超时/黑名单 | 容器隔离 |
+| `DashboardServer` | `server.py` | webhook、审批面板、JSON API | 业务逻辑 |
+| `MockLLM` / `OpenAICompatLLM` | `llm.py` | 同一 `chat()` 接口下的离线策略 / 真实模型 | 工具执行 |
+
+依赖方向：`Runtime` → 所有组件；`Router`/`Worker` → `Store` + `LLM` + 工具；`Watchdog`/`Scheduler`/`Outbox` 只依赖 `Store`。没有循环导入。
+
+## 2. 数据模型
+
+| 表 | 关键字段 | 说明 |
+| --- | --- | --- |
+| `events` | `dedupe_key UNIQUE`, `status`, `session_id`, `thread_key`, `subject`, `attempts`, `available_at` | 持久 Event Inbox；`status ∈ queued/claimed/done/failed/dead/filtered/ignored` |
+| `threads` | `key`, `subscribed_session`, `task_id`, `subject` | Thread 与 Worker 的订阅关系（直通） |
+| `tasks` | `mode(normal/speculative)`, `status`, `owner_session`, `progress`, `result` | 工作项；`status ∈ open/active/waiting_approval/blocked/done/silent/proposed/failed` |
+| `sessions` | `role(router/worker)`, `status`, `summary`, `compacted_until`, `last_heartbeat` | 持久会话状态；`status ∈ idle/running/waiting_approval` |
+| `session_log` | `(session_id, seq)` 主键, `role`, `kind`, `content` JSON | append-only 事件日志；`kind ∈ message/tool_call/tool_result/notice/summary` |
+| `runs` | `session_id`, `trigger_event_id`, `status`, `steps`, `tokens_*` | 一次唤醒 |
+| `timers` | `kind(followup/schedule)`, `fire_at`, `interval_s`, `session_id`, `prompt` | 未来计划 |
+| `approvals` | `tool`, `call_id`, `args`, `risk`, `status` | Deferred Tool Call；`pending/approved/denied` |
+| `outbox` | `channel`, `msg_kind`, `dedupe_key UNIQUE`, `status`, `attempts` | 待投递消息；`pending/sending/sent/dead` |
+| `memory` | `(scope,key)` 主键, `pinned` | `instruction/note/sent` |
+| `artifacts` | `kind`, `body` | 溢出的工具输出、后台任务输出 |
+| `jobs` | `command`, `status`, `output` | 异步 ReAct |
+| `interventions` | `kind`, `detail`, `action` | Watchdog 审计 |
+| `metrics` | `name`, `value`, `tags` JSON | 轻量指标 |
+
+时间统一为 ISO-8601 UTC 毫秒字符串，可字典序比较。IDS 形如 `evt_ab12cd34`、`task_...`。
+
+## 3. 事件与任务状态机
+
+### Event
+
+```text
+                 ┌──────────── 规则层过滤 ─────────────┐
+webhook ──► queued ──► claimed ──► done
+                 │         │
+                 │         ├──► failed（可重试）──► queued
+                 │         └──► dead（超过重试上限）
+                 ├──► filtered（规则层）
+                 └──► ignored（语义层 ignore）
+```
+
+- `claim_events` 用单条 `UPDATE ... WHERE status='queued' RETURNING *` 原子认领。
+- Router 把事件 `requeue` 并 pin 到 Worker session；pump 下一轮唤醒 Worker。
+- 过滤器只在 `attempts == 0` 时执行一次；系统事件（timer/approval/job/watchdog）永不被当噪音过滤。
+
+### Task
+
+```text
+open ──► active ──► waiting_approval ──► active（批准或拒绝）
+  │         │                │
+  │         ├──► done / silent / proposed
+  │         └──► blocked（审批拒绝 / 停滞升级）
+  └────────► failed（运行异常）
+```
+
+`done/silent/proposed/failed` 为终态；`blocked` 保留在活跃集合中供人/看门狗处理。任务结束时取消该任务的 follow-up Timer，并解绑 Thread（后续事件重新经 Router 判断，避免吵醒已结束的会话）。
+
+### Run
+
+```text
+running ──► done
+   │  ├──► waiting_approval（Deferred Tool Call）
+   │  ├──► interrupted（Watchdog 检测心跳停止）
+   │  └──► failed（LLM/tool 层异常，事件可重试）
+```
+
+## 4. 一次 Run 的伪代码
+
+```python
+def worker_run(session_id, events):
+    session, task = load(session_id)
+    repair_dangling_tool_calls(session)         # 崩溃后补齐 tool_result
+    run = start_run(session_id, events)
+    append_events_once(session, events)         # 按 event_id 去重
+    system = worker_system_prompt(task, memory.inline_context())
+    maybe_compact(session, system)              # 只改视图，不删日志
+    messages = context.build(session)
+
+    for step in range(max_steps):
+        response = llm.chat(system, messages, tools=worker_tools)
+        if not response.tool_calls:
+            append_assistant_text(); break
+        for call in response.tool_calls:
+            if tool.risk == "high":
+                if task.mode == "speculative": reject_high_risk()
+                else: defer_to_approval(call); return "waiting_approval"
+            result = execute_tool(call)
+            output = spill_if_large(result)      # 大输出 → artifacts
+            append_tool_result(call.id, output)
+            if result.done:
+                complete_task(result); return result.outcome
+    set_session_idle(); finish_run()
+```
+
+关键点：
+
+- **工具结果先落日志再进入下一轮**；崩溃后日志是一致性的来源。
+- **审批挂起时本轮立即结束**，不占用线程。审批通过后执行工具、写入带原 `call_id` 的 `tool_result`，再投递一个 pin 到会话的事件。
+- **上下文压缩不触碰日志**：`compacted_until` 之前的日志仍在数据库里，`recall` / `read_artifact` 可以找回。
+
+## 5. 并发模型
+
+| 线程 | 频率 | 工作 |
+| --- | --- | --- |
+| pump | 30ms | 取 due events → 规则过滤 → 按目标会话分组 → claim → 提交 Worker/Router |
+| scheduler | 80ms | 到期 Timer → 事件；循环计划重排下一次 |
+| outbox | 80ms | 取 due messages → 投递 → sent / 退避重试 / dead |
+| watchdog | 可配（demo 0.2s） | 心跳、停滞、审批超时 |
+| run pool | 4 线程 | Worker / Router Runs |
+| job pool | 2 线程 | 后台命令（异步 ReAct） |
+
+- **每个会话同一时刻最多一个活跃 Run**：pump 用 `_busy_sessions` + 会话 `status=idle` 双重检查；同一会话的多个事件会合并成一次唤醒。
+- **Router 单飞**：`_router_busy` 保证同一时刻只有一个 Router Run。
+- **SQLite 单写者**：`Database.tx()` 使用 `BEGIN IMMEDIATE` + 进程内锁；WAL 允许读并发。
+- **停止**：`Runtime.stop()` 设置 stop event、join 后台线程、`shutdown(wait=True)`、关闭数据库。
+
+## 6. 故障矩阵
+
+| 故障 | 检测 | 处理 | 残留风险 |
+| --- | --- | --- | --- |
+| Worker 进程/线程崩溃 | 心跳超过 `stale_after` | run → interrupted；原事件重投；会话 idle；任务 active | 崩溃前的外部副作用可能已发生，需工具幂等 |
+| 整个进程崩溃 | Runtime 启动时 | `claimed` 事件回队列、`sending` 消息回 pending、running run/session 标记中断 | 同上；审批后副作用窗口 |
+| LLM 超时/解析失败 | `llm.chat` 抛错 | run failed；事件退避重试；超过上限 dead | 任务可能长时间 active，最终由 Watchdog 升级 |
+| Router 输出缺项/坏 JSON | 解析校验 | 事件重试；不会静默丢弃 | 重试次数上限 |
+| 审批无人处理 | TTL | 自动拒绝并恢复会话 | 需要业务确认 TTL |
+| 消息服务不可用 | `Outbox.flush` 异常 | pending + 指数退避，最多 3 次后 dead | Dead letter 需要人工查看 |
+| 任务停滞 | 无 Timer/审批/运行中作业且超过 `stall_seconds` | 标记 blocked，升级消息给人 | 依赖阈值调参 |
+| 上下文超预算 | token 估算 | 摘要旧日志，保留完整日志 | 摘要有损，重要信息应主动写 memory |
+
+## 7. 权限与安全边界
+
+1. **工具风险等级**在 `tools.py` 定义；`high`（如生产配置）必须走审批，`medium`（改代码、shell）在沙箱内自动执行，`low` 只读。
+2. **主动任务**（`speculative`）不允许调用 `high` 工具，工具层直接返回错误；它只能产出建议。
+3. **Sandbox** 做路径归一化，禁止逃出 workspace；shell 有超时和危险命令黑名单。这**不是**容器级隔离。
+4. **子进程环境**只传 `PATH/HOME/LANG`，父进程的 API Key 不会进入工具 shell。真实系统仍应使用凭据代理/Vault。
+5. **HTTP** 仅监听 loopback，无鉴权；生产必须加认证与请求签名。
+
+## 8. 扩展点
+
+| 需求 | 替换/新增 |
+| --- | --- |
+| 接真实 IM / GitHub | 实现 `Channel`（发送）与 webhook 归一化；事件字段见 `ingest_webhook` |
+| 换真实模型 | 实现 `LLM.chat()`；Router 需返回 JSON 决策数组，Worker 用 function calling |
+| 容器化执行 | 实现 `Sandbox` 的 `read/write/search/shell`；Worker 无需改动 |
+| 多机/多副本 | 把 `Store` 换成 Postgres 实现，事件增加租约（`claimed_until`）与 `SKIP LOCKED`；Outbox 用独立 dispatcher |
+| 更聪明的前台 | Router prompt 中加入团队规则、更多上下文；或用两级模型（小模型过滤、大模型决策） |
+| 长期记忆整理 | 在空闲 Timer 中增加“Dreaming”任务：读历史 session，重写 note/instruction，过期清理 |
+
+## 9. 与参考实现的差异
+
+- DeepSeek 原型是运行在 DSH 上的 TypeScript 插件，生产取向、概念更多（Ticket / Mandate / Eval / Assignment / Effects）。本项目压缩为 `events/tasks/sessions/runs` 五个核心对象，便于阅读。
+- Anthropic 的托管实现强调 brain/hands/session 三个可替换接口与凭据代理；本项目把三者拆成 `Worker`/`Sandbox`/`Session Log`，但凭据层用最小环境变量做了简化。
+- 两篇设计都强调“通知要克制”。本项目用 `NotificationGate`（置信度、去重、主动任务阈值）+ `finish(quiet)` 表达；生产还需要评测驱动的通知策略。
+
+## 10. 测试策略
+
+18 个测试全部使用离线 Mock 与临时 SQLite，不依赖网络和外部服务：
+
+- 单元：过滤、去重、通知策略、Outbox 重试、压缩、悬空调用修复、Recall、Watchdog。
+- 集成：真实 Runtime + 沙箱，走完告警 → 审批 → 发布 → 定时复查 → 沉默；审批拒绝；崩溃恢复。
+- 场景：5 个 demo 本身就是端到端验收，可 `python3 -m alwayson demo all` 重复运行（Mock 确定性）。
+
+```bash
+python3 -m unittest discover -s tests -v
+```

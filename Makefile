@@ -1,0 +1,33 @@
+PYTHON ?= python3
+
+.PHONY: demo demo-all ambient digest async chaos serve test status clean
+
+demo:
+	$(PYTHON) -m alwayson demo incident
+
+demo-all:
+	$(PYTHON) -m alwayson demo all
+
+ambient:
+	$(PYTHON) -m alwayson demo ambient
+
+digest:
+	$(PYTHON) -m alwayson demo digest
+
+async:
+	$(PYTHON) -m alwayson demo async
+
+chaos:
+	$(PYTHON) -m alwayson demo chaos
+
+serve:
+	$(PYTHON) -m alwayson serve --demo
+
+test:
+	$(PYTHON) -m unittest discover -s tests -v
+
+status:
+	$(PYTHON) -m alwayson status
+
+clean:
+	rm -rf .alwayson __pycache__ alwayson/__pycache__ alwayson/demo/__pycache__ tests/__pycache__

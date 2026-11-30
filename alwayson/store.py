@@ -1,0 +1,793 @@
+"""Repository layer: every SQL statement lives here.
+
+Rows are plain dicts. Time is stored as ISO-8601 UTC strings, which keeps
+ordering simple in SQLite and makes the database readable with any client.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from typing import Any, Iterable
+
+from .db import Database
+from .util import j, later_iso, new_id, now_iso
+
+ACTIVE_TASK_STATUSES = ("open", "active", "waiting_approval", "blocked")
+ROUTABLE_TASK_STATUSES = ("open", "active", "waiting_approval")
+FINAL_TASK_STATUSES = ("done", "silent", "failed", "proposed")
+
+
+def _digest(value: Any) -> str:
+    return hashlib.sha1(j(value).encode("utf-8")).hexdigest()[:16]
+
+
+class Store:
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+    # ------------------------------------------------------------------ events
+    def enqueue_event(
+        self,
+        *,
+        source: str,
+        kind: str,
+        text: str,
+        thread_key: str | None = None,
+        subject: str | None = None,
+        external_id: str | None = None,
+        dedupe_key: str | None = None,
+        session_id: str | None = None,
+        task_id: str | None = None,
+        payload: dict | None = None,
+        priority: int = 0,
+        available_at: str | None = None,
+    ) -> tuple[str, bool]:
+        """Persist an inbound event. Returns (event_id, created).
+
+        Deduplication happens at the inbox boundary, exactly like the durable
+        Event Inbox in Anthropic's always-on design. A repeated provider event
+        returns the existing row and ``created=False``.
+        """
+        if dedupe_key:
+            existing = self.get_event_by_dedupe(dedupe_key)
+            if existing:
+                return existing["id"], False
+        eid = new_id("evt")
+        now = now_iso()
+        try:
+            self.db.x(
+                """INSERT INTO events(id, source, kind, external_id, dedupe_key, thread_key, subject,
+                       text, payload, status, session_id, task_id, priority, available_at, created_at)
+                   VALUES(?,?,?,?,?,?,?,?,?, 'queued', ?,?,?,?,?)""",
+                (
+                    eid, source, kind, external_id, dedupe_key, thread_key, subject,
+                    text, j(payload or {}), session_id, task_id, priority,
+                    available_at or now, now,
+                ),
+            )
+        except Exception as exc:  # unique constraint on dedupe_key
+            if "UNIQUE" not in str(exc).upper():
+                raise
+            existing = self.get_event_by_dedupe(dedupe_key or "")
+            if not existing:
+                raise
+            return existing["id"], False
+        return eid, True
+
+    def get_event(self, event_id: str) -> dict | None:
+        return self.db.q1("SELECT * FROM events WHERE id=?", (event_id,))
+
+    def get_event_by_dedupe(self, dedupe_key: str) -> dict | None:
+        return self.db.q1("SELECT * FROM events WHERE dedupe_key=?", (dedupe_key,))
+
+    def due_event_ids(self, now: str, limit: int = 64) -> list[dict]:
+        return self.db.q(
+            """SELECT id, thread_key, session_id, source, kind, priority, created_at
+               FROM events WHERE status='queued' AND available_at<=?
+               ORDER BY priority DESC, created_at ASC LIMIT ?""",
+            (now, limit),
+        )
+
+    def claim_events(self, ids: Iterable[str]) -> list[dict]:
+        ids = list(ids)
+        if not ids:
+            return []
+        now = now_iso()
+        marks = ",".join("?" for _ in ids)
+        return self.db.q(
+            f"""UPDATE events SET status='claimed', claimed_at=?, attempts=attempts+1
+                WHERE id IN ({marks}) AND status='queued' RETURNING *""",
+            (now, *ids),
+        )
+
+    def finish_event(self, event_id: str, status: str = "done", reason: str | None = None) -> None:
+        self.db.x(
+            "UPDATE events SET status=?, finished_at=?, filter_reason=COALESCE(?, filter_reason) WHERE id=?",
+            (status, now_iso(), reason, event_id),
+        )
+
+    def filter_event(self, event_id: str, stage: str, reason: str) -> None:
+        self.db.x(
+            "UPDATE events SET status='filtered', filter_stage=?, filter_reason=?, finished_at=? WHERE id=?",
+            (stage, reason, now_iso(), event_id),
+        )
+
+    def fail_event(self, event_id: str, error: str, max_attempts: int = 4) -> str:
+        row = self.get_event(event_id)
+        if not row:
+            return "missing"
+        attempts = int(row["attempts"])
+        if attempts >= max_attempts:
+            self.db.x(
+                "UPDATE events SET status='dead', last_error=?, finished_at=? WHERE id=?",
+                (error[:2000], now_iso(), event_id),
+            )
+            return "dead"
+        delay = min(30.0, 0.5 * (2 ** max(0, attempts - 1)))
+        self.db.x(
+            "UPDATE events SET status='queued', available_at=?, last_error=? WHERE id=?",
+            (later_iso(delay), error[:2000], event_id),
+        )
+        return "queued"
+
+    def requeue_event(
+        self,
+        event_id: str,
+        session_id: str | None = None,
+        delay: float = 0.0,
+        task_id: str | None = None,
+    ) -> None:
+        self.db.x(
+            """UPDATE events SET status='queued', claimed_at=NULL, finished_at=NULL,
+                   available_at=?, session_id=COALESCE(?, session_id),
+                   task_id=COALESCE(?, task_id) WHERE id=?""",
+            (later_iso(delay), session_id, task_id, event_id),
+        )
+
+    def events_for_session(self, session_id: str) -> list[dict]:
+        return self.db.q(
+            "SELECT * FROM events WHERE session_id=? AND status='queued' ORDER BY created_at",
+            (session_id,),
+        )
+
+    def recent_events(self, limit: int = 30) -> list[dict]:
+        return self.db.q("SELECT * FROM events ORDER BY created_at DESC LIMIT ?", (limit,))
+
+    def count_events(self, status: str | None = None) -> int:
+        if status:
+            return int(self.db.scalar("SELECT COUNT(*) FROM events WHERE status=?", (status,)))
+        return int(self.db.scalar("SELECT COUNT(*) FROM events"))
+
+    def recent_duplicate_text(
+        self,
+        thread_key: str | None,
+        text: str,
+        within_seconds: int = 120,
+        exclude_id: str | None = None,
+        before: str | None = None,
+        before_id: str | None = None,
+    ) -> bool:
+        from .util import iso, utcnow
+        from datetime import timedelta
+
+        since = iso(utcnow() - timedelta(seconds=within_seconds))
+        row = self.db.q1(
+            """SELECT id FROM events WHERE thread_key IS ? AND text=? AND created_at>=? AND id!=?
+                   AND (created_at < ? OR (created_at = ? AND rowid < (
+                        SELECT rowid FROM events WHERE id=?)))
+                   LIMIT 1""",
+            (
+                thread_key, text, since, exclude_id or "",
+                before or iso(utcnow()), before or iso(utcnow()), before_id or "",
+            ),
+        )
+        return row is not None
+
+    # ----------------------------------------------------------------- threads
+    def upsert_thread(self, key: str, channel: str, title: str, subject: str | None = None) -> dict:
+        now = now_iso()
+        self.db.x(
+            """INSERT INTO threads(key, channel, title, subject, created_at, updated_at)
+               VALUES(?,?,?,?,?,?)
+               ON CONFLICT(key) DO UPDATE SET title=excluded.title,
+                   subject=COALESCE(excluded.subject, threads.subject), updated_at=excluded.updated_at""",
+            (key, channel, title, subject, now, now),
+        )
+        return self.get_thread(key)  # type: ignore[return-value]
+
+    def get_thread(self, key: str) -> dict | None:
+        return self.db.q1("SELECT * FROM threads WHERE key=?", (key,))
+
+    def bind_thread(self, key: str, session_id: str, task_id: str, subject: str | None = None) -> None:
+        self.db.x(
+            """UPDATE threads SET subscribed_session=?, task_id=?, subject=COALESCE(?, subject), updated_at=?
+               WHERE key=?""",
+            (session_id, task_id, subject, now_iso(), key),
+        )
+
+    def unbind_thread(self, key: str) -> None:
+        self.db.x(
+            "UPDATE threads SET subscribed_session=NULL, task_id=NULL, updated_at=? WHERE key=?",
+            (now_iso(), key),
+        )
+
+    def threads_for_session(self, session_id: str) -> list[dict]:
+        return self.db.q("SELECT * FROM threads WHERE subscribed_session=?", (session_id,))
+
+    # ------------------------------------------------------------------- tasks
+    def create_task(
+        self,
+        *,
+        title: str,
+        goal: str,
+        thread_key: str | None = None,
+        subject: str | None = None,
+        mode: str = "normal",
+        owner_session: str | None = None,
+        status: str = "open",
+    ) -> str:
+        tid = new_id("task")
+        now = now_iso()
+        self.db.x(
+            """INSERT INTO tasks(id, thread_key, subject, title, goal, mode, status, owner_session,
+                   created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            (tid, thread_key, subject, title, goal, mode, status, owner_session, now, now),
+        )
+        return tid
+
+    def get_task(self, task_id: str) -> dict | None:
+        return self.db.q1("SELECT * FROM tasks WHERE id=?", (task_id,))
+
+    def update_task(self, task_id: str, **fields: Any) -> None:
+        allowed = {"status", "progress", "result", "owner_session", "subject", "title", "goal"}
+        sets = [(k, v) for k, v in fields.items() if k in allowed]
+        if not sets:
+            return
+        assignments = ", ".join(f"{k}=?" for k, _ in sets)
+        values = [v for _, v in sets]
+        status = next((v for k, v in sets if k == "status"), None)
+        finished = now_iso() if status in FINAL_TASK_STATUSES else None
+        self.db.x(
+            f"UPDATE tasks SET {assignments}, updated_at=?, finished_at=COALESCE(?, finished_at) WHERE id=?",
+            (*values, now_iso(), finished, task_id),
+        )
+
+    def active_tasks(self) -> list[dict]:
+        marks = ",".join("?" for _ in ACTIVE_TASK_STATUSES)
+        return self.db.q(
+            f"SELECT * FROM tasks WHERE status IN ({marks}) ORDER BY created_at",
+            ACTIVE_TASK_STATUSES,
+        )
+
+    def find_task_by_subject(self, subject: str | None, active_only: bool = True) -> dict | None:
+        if not subject:
+            return None
+        if active_only:
+            marks = ",".join("?" for _ in ROUTABLE_TASK_STATUSES)
+            return self.db.q1(
+                f"SELECT * FROM tasks WHERE subject=? AND status IN ({marks}) ORDER BY created_at DESC LIMIT 1",
+                (subject, *ROUTABLE_TASK_STATUSES),
+            )
+        return self.db.q1(
+            "SELECT * FROM tasks WHERE subject=? ORDER BY created_at DESC LIMIT 1", (subject,)
+        )
+
+    def tasks_for_thread(self, thread_key: str) -> list[dict]:
+        return self.db.q("SELECT * FROM tasks WHERE thread_key=? ORDER BY created_at", (thread_key,))
+
+    def all_tasks(self, limit: int = 50) -> list[dict]:
+        return self.db.q("SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?", (limit,))
+
+    # ---------------------------------------------------------------- sessions
+    def create_session(
+        self,
+        role: str,
+        thread_key: str | None = None,
+        task_id: str | None = None,
+        status: str = "idle",
+    ) -> str:
+        sid = new_id("ses")
+        now = now_iso()
+        self.db.x(
+            """INSERT INTO sessions(id, role, thread_key, task_id, status, last_heartbeat, created_at, updated_at)
+               VALUES(?,?,?,?,?,?,?,?)""",
+            (sid, role, thread_key, task_id, status, now, now, now),
+        )
+        return sid
+
+    def get_session(self, session_id: str) -> dict | None:
+        return self.db.q1("SELECT * FROM sessions WHERE id=?", (session_id,))
+
+    def update_session(self, session_id: str, **fields: Any) -> None:
+        allowed = {"status", "summary", "compacted_until", "step_count", "last_heartbeat", "task_id", "thread_key"}
+        sets = [(k, v) for k, v in fields.items() if k in allowed]
+        if not sets:
+            return
+        assignments = ", ".join(f"{k}=?" for k, _ in sets)
+        values = [v for _, v in sets]
+        self.db.x(
+            f"UPDATE sessions SET {assignments}, updated_at=? WHERE id=?",
+            (*values, now_iso(), session_id),
+        )
+
+    def set_session_status(self, session_id: str, status: str) -> None:
+        self.update_session(session_id, status=status)
+
+    def touch_session(self, session_id: str) -> None:
+        self.db.x(
+            "UPDATE sessions SET last_heartbeat=?, updated_at=? WHERE id=?",
+            (now_iso(), now_iso(), session_id),
+        )
+
+    def sessions_with_status(self, status: str) -> list[dict]:
+        return self.db.q("SELECT * FROM sessions WHERE status=? ORDER BY updated_at", (status,))
+
+    def running_sessions(self) -> list[dict]:
+        return self.sessions_with_status("running")
+
+    def session_for_task(self, task_id: str) -> dict | None:
+        return self.db.q1(
+            "SELECT * FROM sessions WHERE task_id=? AND role='worker' ORDER BY created_at DESC LIMIT 1",
+            (task_id,),
+        )
+
+    def router_session(self) -> dict:
+        row = self.db.q1("SELECT * FROM sessions WHERE role='router' ORDER BY created_at LIMIT 1")
+        if row:
+            return row
+        sid = self.create_session("router", status="idle")
+        return self.get_session(sid)  # type: ignore[return-value]
+
+    def append_log(
+        self,
+        session_id: str,
+        role: str,
+        kind: str,
+        content: dict | str,
+        run_id: str | None = None,
+    ) -> int:
+        payload = content if isinstance(content, str) else j(content)
+        with self.db.tx() as conn:
+            row = conn.execute(
+                "SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM session_log WHERE session_id=?",
+                (session_id,),
+            ).fetchone()
+            seq = int(row["seq"])
+            conn.execute(
+                """INSERT INTO session_log(session_id, seq, role, kind, content, run_id, created_at)
+                   VALUES(?,?,?,?,?,?,?)""",
+                (session_id, seq, role, kind, payload, run_id, now_iso()),
+            )
+        return seq
+
+    def log_slice(self, session_id: str, after_seq: int = 0, limit: int = 500) -> list[dict]:
+        return self.db.q(
+            """SELECT * FROM session_log WHERE session_id=? AND seq>?
+               ORDER BY seq ASC LIMIT ?""",
+            (session_id, after_seq, limit),
+        )
+
+    def log_tail(self, session_id: str, n: int = 12) -> list[dict]:
+        rows = self.db.q(
+            "SELECT * FROM session_log WHERE session_id=? ORDER BY seq DESC LIMIT ?",
+            (session_id, n),
+        )
+        return list(reversed(rows))
+
+    def log_after(self, session_id: str, seq: int) -> list[dict]:
+        return self.log_slice(session_id, seq)
+
+    def set_summary(self, session_id: str, summary: str, until_seq: int) -> None:
+        self.db.x(
+            "UPDATE sessions SET summary=?, compacted_until=?, updated_at=? WHERE id=?",
+            (summary, until_seq, now_iso(), session_id),
+        )
+
+    # -------------------------------------------------------------------- runs
+    def start_run(self, session_id: str, role: str, trigger_event_id: str | None = None) -> str:
+        rid = new_id("run")
+        self.db.x(
+            """INSERT INTO runs(id, session_id, role, trigger_event_id, status, started_at)
+               VALUES(?,?,?,?, 'running', ?)""",
+            (rid, session_id, role, trigger_event_id, now_iso()),
+        )
+        return rid
+
+    def update_run(self, run_id: str, **fields: Any) -> None:
+        allowed = {"status", "steps", "tokens_in", "tokens_out", "outcome", "error", "ended_at"}
+        sets = [(k, v) for k, v in fields.items() if k in allowed]
+        if not sets:
+            return
+        assignments = ", ".join(f"{k}=?" for k, _ in sets)
+        self.db.x(f"UPDATE runs SET {assignments} WHERE id=?", (*[v for _, v in sets], run_id))
+
+    def finish_run(
+        self,
+        run_id: str,
+        status: str = "done",
+        outcome: str | None = None,
+        error: str | None = None,
+    ) -> None:
+        self.db.x(
+            "UPDATE runs SET status=?, outcome=?, error=?, ended_at=? WHERE id=?",
+            (status, outcome, error, now_iso(), run_id),
+        )
+
+    def get_run(self, run_id: str) -> dict | None:
+        return self.db.q1("SELECT * FROM runs WHERE id=?", (run_id,))
+
+    def latest_run(self, session_id: str) -> dict | None:
+        return self.db.q1(
+            "SELECT * FROM runs WHERE session_id=? ORDER BY started_at DESC LIMIT 1", (session_id,)
+        )
+
+    def running_runs(self) -> list[dict]:
+        return self.db.q("SELECT * FROM runs WHERE status='running' ORDER BY started_at")
+
+    def recover_after_restart(self) -> dict[str, int]:
+        """At-least-once recovery for work that was in flight when the process died.
+
+        There is exactly one Runtime per state directory, so on startup every
+        ``claimed`` event and every ``sending`` message is abandoned. Events go
+        back to the inbox; messages back to the outbox; interrupted runs and
+        sessions become visible to the Watchdog / next pump.
+        """
+        now = now_iso()
+        with self.db.tx() as conn:
+            events = conn.execute(
+                """UPDATE events SET status='queued', claimed_at=NULL, available_at=?
+                   WHERE status='claimed'""",
+                (now,),
+            ).rowcount
+            messages = conn.execute(
+                "UPDATE outbox SET status='pending' WHERE status='sending'"
+            ).rowcount
+            runs = conn.execute(
+                """UPDATE runs SET status='interrupted',
+                       error=COALESCE(error, 'process restarted'),
+                       ended_at=COALESCE(ended_at, ?)
+                   WHERE status='running'""",
+                (now,),
+            ).rowcount
+            sessions = conn.execute(
+                "UPDATE sessions SET status='idle' WHERE status='running'"
+            ).rowcount
+        return {"events": events, "messages": messages, "runs": runs, "sessions": sessions}
+
+    # ------------------------------------------------------------------ timers
+    def add_timer(
+        self,
+        *,
+        kind: str,
+        name: str,
+        prompt: str,
+        delay_s: float | None = None,
+        fire_at: str | None = None,
+        interval_s: float | None = None,
+        session_id: str | None = None,
+        task_id: str | None = None,
+        thread_key: str | None = None,
+        subject: str | None = None,
+    ) -> str:
+        tid = new_id("tmr")
+        self.db.x(
+            """INSERT INTO timers(id, kind, name, fire_at, interval_s, session_id, task_id, thread_key,
+                   subject, prompt, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                tid, kind, name, fire_at or later_iso(delay_s or 0.0), interval_s, session_id,
+                task_id, thread_key, subject, prompt, now_iso(),
+            ),
+        )
+        return tid
+
+    def get_timer(self, timer_id: str) -> dict | None:
+        return self.db.q1("SELECT * FROM timers WHERE id=?", (timer_id,))
+
+    def due_timers(self, now: str, limit: int = 20) -> list[dict]:
+        return self.db.q(
+            "SELECT * FROM timers WHERE status='pending' AND fire_at<=? ORDER BY fire_at LIMIT ?",
+            (now, limit),
+        )
+
+    def claim_timer(self, timer_id: str) -> dict | None:
+        """Atomically mark a due timer fired; returns the row when this caller won."""
+        return self.db.q1(
+            "UPDATE timers SET status='fired', fired_at=? WHERE id=? AND status='pending' RETURNING *",
+            (now_iso(), timer_id),
+        )
+
+    def reschedule_timer(self, timer_id: str, next_fire_at: str) -> None:
+        self.db.x(
+            "UPDATE timers SET status='pending', fire_at=?, fired_at=NULL WHERE id=?",
+            (next_fire_at, timer_id),
+        )
+
+    def cancel_timers(
+        self, *, task_id: str | None = None, session_id: str | None = None, kind: str | None = None
+    ) -> int:
+        conditions, params = ["status='pending'"], []
+        if task_id:
+            conditions.append("task_id=?")
+            params.append(task_id)
+        if session_id:
+            conditions.append("session_id=?")
+            params.append(session_id)
+        if kind:
+            conditions.append("kind=?")
+            params.append(kind)
+        return self.db.x(f"UPDATE timers SET status='cancelled' WHERE {' AND '.join(conditions)}", params)
+
+    def pending_timers(self, task_id: str | None = None) -> list[dict]:
+        if task_id:
+            return self.db.q(
+                "SELECT * FROM timers WHERE status='pending' AND task_id=? ORDER BY fire_at", (task_id,)
+            )
+        return self.db.q("SELECT * FROM timers WHERE status='pending' ORDER BY fire_at")
+
+    # --------------------------------------------------------------- approvals
+    def create_approval(
+        self,
+        *,
+        session_id: str,
+        tool: str,
+        args: dict,
+        reason: str,
+        call_id: str | None = None,
+        task_id: str | None = None,
+        thread_key: str | None = None,
+        risk: str = "high",
+        run_id: str | None = None,
+    ) -> str:
+        aid = new_id("apr")
+        self.db.x(
+            """INSERT INTO approvals(id, session_id, task_id, thread_key, tool, call_id, args, args_digest,
+                   reason, risk, created_at, run_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (aid, session_id, task_id, thread_key, tool, call_id, j(args), _digest([tool, args]), reason, risk, now_iso(), run_id),
+        )
+        return aid
+
+    def get_approval(self, approval_id: str) -> dict | None:
+        return self.db.q1("SELECT * FROM approvals WHERE id=?", (approval_id,))
+
+    def pending_approvals(self) -> list[dict]:
+        return self.db.q("SELECT * FROM approvals WHERE status='pending' ORDER BY created_at")
+
+    def pending_approval_for_session(self, session_id: str) -> dict | None:
+        return self.db.q1(
+            "SELECT * FROM approvals WHERE session_id=? AND status='pending' ORDER BY created_at DESC LIMIT 1",
+            (session_id,),
+        )
+
+    def resolve_approval(self, approval_id: str, status: str, resolution: str = "") -> bool:
+        """Exactly-once transition pending -> approved/denied."""
+        changed = self.db.x(
+            "UPDATE approvals SET status=?, resolution=?, resolved_at=? WHERE id=? AND status='pending'",
+            (status, resolution, now_iso(), approval_id),
+        )
+        return changed > 0
+
+    # ------------------------------------------------------------------ outbox
+    def enqueue_message(
+        self,
+        *,
+        channel: str,
+        text: str,
+        thread_key: str | None = None,
+        task_id: str | None = None,
+        session_id: str | None = None,
+        kind: str = "report",
+        dedupe_key: str | None = None,
+        priority: int = 0,
+        available_at: str | None = None,
+    ) -> tuple[str, bool]:
+        if dedupe_key:
+            existing = self.db.q1("SELECT id FROM outbox WHERE dedupe_key=?", (dedupe_key,))
+            if existing:
+                return existing["id"], False
+        mid = new_id("msg")
+        now = now_iso()
+        try:
+            self.db.x(
+                """INSERT INTO outbox(id, channel, thread_key, task_id, session_id, msg_kind, text,
+                       dedupe_key, priority, available_at, created_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                (mid, channel, thread_key, task_id, session_id, kind, text, dedupe_key, priority,
+                 available_at or now, now),
+            )
+        except Exception as exc:
+            if "UNIQUE" not in str(exc).upper():
+                raise
+            existing = self.db.q1("SELECT id FROM outbox WHERE dedupe_key=?", (dedupe_key,))
+            if not existing:
+                raise
+            return existing["id"], False
+        return mid, True
+
+    def claim_messages(self, ids: Iterable[str]) -> list[dict]:
+        ids = list(ids)
+        if not ids:
+            return []
+        marks = ",".join("?" for _ in ids)
+        return self.db.q(
+            f"UPDATE outbox SET status='sending', attempts=attempts+1 WHERE id IN ({marks}) AND status='pending' RETURNING *",
+            ids,
+        )
+
+    def due_message_ids(self, now: str, limit: int = 20) -> list[dict]:
+        return self.db.q(
+            "SELECT id FROM outbox WHERE status='pending' AND available_at<=? ORDER BY priority DESC, created_at LIMIT ?",
+            (now, limit),
+        )
+
+    def mark_message_sent(self, message_id: str) -> None:
+        self.db.x(
+            "UPDATE outbox SET status='sent', sent_at=? WHERE id=?", (now_iso(), message_id)
+        )
+
+    def mark_message_failed(self, message_id: str, error: str, max_attempts: int = 3) -> str:
+        row = self.db.q1("SELECT attempts FROM outbox WHERE id=?", (message_id,))
+        attempts = int(row["attempts"]) if row else 1
+        if attempts >= max_attempts:
+            self.db.x("UPDATE outbox SET status='dead', error=? WHERE id=?", (error[:500], message_id))
+            return "dead"
+        delay = min(10.0, 0.5 * (2 ** (attempts - 1)))
+        self.db.x(
+            "UPDATE outbox SET status='pending', error=?, available_at=? WHERE id=?",
+            (error[:500], later_iso(delay), message_id),
+        )
+        return "pending"
+
+    def get_message(self, message_id: str) -> dict | None:
+        return self.db.q1("SELECT * FROM outbox WHERE id=?", (message_id,))
+
+    def recent_messages(self, limit: int = 12) -> list[dict]:
+        return self.db.q("SELECT * FROM outbox ORDER BY created_at DESC LIMIT ?", (limit,))
+
+    def sent_messages_for_task(self, task_id: str, limit: int = 5) -> list[dict]:
+        return self.db.q(
+            "SELECT * FROM outbox WHERE task_id=? AND status='sent' ORDER BY created_at DESC LIMIT ?",
+            (task_id, limit),
+        )
+
+    # ------------------------------------------------------------------ memory
+    def memory_set(self, scope: str, key: str, value: str, pinned: bool = False) -> None:
+        self.db.x(
+            """INSERT INTO memory(scope, key, value, pinned, updated_at) VALUES(?,?,?,?,?)
+               ON CONFLICT(scope, key) DO UPDATE SET value=excluded.value,
+                   pinned=MAX(memory.pinned, excluded.pinned), updated_at=excluded.updated_at""",
+            (scope, key, value, 1 if pinned else 0, now_iso()),
+        )
+
+    def memory_get(self, scope: str, key: str) -> dict | None:
+        return self.db.q1("SELECT * FROM memory WHERE scope=? AND key=?", (scope, key))
+
+    def memory_list(self, scope: str | None = None) -> list[dict]:
+        if scope:
+            return self.db.q(
+                "SELECT * FROM memory WHERE scope=? ORDER BY pinned DESC, updated_at DESC", (scope,)
+            )
+        return self.db.q("SELECT * FROM memory ORDER BY pinned DESC, updated_at DESC")
+
+    # --------------------------------------------------------------- artifacts
+    def save_artifact(
+        self,
+        *,
+        kind: str,
+        title: str,
+        body: str,
+        thread_key: str | None = None,
+        task_id: str | None = None,
+        session_id: str | None = None,
+    ) -> str:
+        aid = new_id("art")
+        self.db.x(
+            """INSERT INTO artifacts(id, kind, title, body, thread_key, task_id, session_id, created_at)
+               VALUES(?,?,?,?,?,?,?,?)""",
+            (aid, kind, title, body, thread_key, task_id, session_id, now_iso()),
+        )
+        return aid
+
+    def get_artifact(self, artifact_id: str) -> dict | None:
+        return self.db.q1("SELECT * FROM artifacts WHERE id=?", (artifact_id,))
+
+    def artifacts_for(self, *, task_id: str | None = None, thread_key: str | None = None) -> list[dict]:
+        if task_id:
+            return self.db.q("SELECT * FROM artifacts WHERE task_id=? ORDER BY created_at", (task_id,))
+        if thread_key:
+            return self.db.q("SELECT * FROM artifacts WHERE thread_key=? ORDER BY created_at", (thread_key,))
+        return []
+
+    # -------------------------------------------------------------------- jobs
+    def create_job(self, *, session_id: str, task_id: str | None, name: str, command: str) -> str:
+        jid = new_id("job")
+        self.db.x(
+            "INSERT INTO jobs(id, session_id, task_id, name, command, created_at) VALUES(?,?,?,?,?,?)",
+            (jid, session_id, task_id, name, command, now_iso()),
+        )
+        return jid
+
+    def finish_job(self, job_id: str, status: str, exit_code: int | None, output: str, artifact_id: str | None) -> None:
+        self.db.x(
+            "UPDATE jobs SET status=?, exit_code=?, output=?, artifact_id=?, ended_at=? WHERE id=?",
+            (status, exit_code, output[:20000], artifact_id, now_iso(), job_id),
+        )
+
+    def get_job(self, job_id: str) -> dict | None:
+        return self.db.q1("SELECT * FROM jobs WHERE id=?", (job_id,))
+
+    # ----------------------------------------------------------- interventions
+    def add_intervention(self, kind: str, target: str, detail: str, action: str) -> str:
+        iid = new_id("iv")
+        self.db.x(
+            "INSERT INTO interventions(id, kind, target, detail, action, created_at) VALUES(?,?,?,?,?,?)",
+            (iid, kind, target, detail, action, now_iso()),
+        )
+        return iid
+
+    def interventions(self, limit: int = 20) -> list[dict]:
+        return self.db.q("SELECT * FROM interventions ORDER BY created_at DESC LIMIT ?", (limit,))
+
+    # ---------------------------------------------------------------------- kv
+    def kv_set(self, key: str, value: str) -> None:
+        self.db.x(
+            """INSERT INTO kv(key, value, updated_at) VALUES(?,?,?)
+               ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
+            (key, value, now_iso()),
+        )
+
+    def kv_get(self, key: str) -> str | None:
+        row = self.db.q1("SELECT value FROM kv WHERE key=?", (key,))
+        return row["value"] if row else None
+
+    def kv_pop(self, key: str) -> str | None:
+        with self.db.tx() as conn:
+            row = conn.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+            if row is None:
+                return None
+            conn.execute("DELETE FROM kv WHERE key=?", (key,))
+            return row["value"]
+
+    # ----------------------------------------------------------------- metrics
+    def metric(self, name: str, value: float = 1.0, tags: dict | None = None) -> None:
+        self.db.x(
+            "INSERT INTO metrics(ts, name, value, tags) VALUES(?,?,?,?)",
+            (now_iso(), name, float(value), j(tags or {})),
+        )
+
+    def metric_totals(self) -> dict[str, float]:
+        rows = self.db.q("SELECT name, SUM(value) AS total FROM metrics GROUP BY name")
+        return {r["name"]: float(r["total"] or 0) for r in rows}
+
+    def metric_series(self, name: str) -> list[dict]:
+        return self.db.q("SELECT ts, value, tags FROM metrics WHERE name=? ORDER BY id", (name,))
+
+    # ------------------------------------------------------------------- views
+    def status_snapshot(self) -> dict:
+        tasks = self.db.q(
+            """SELECT t.*, s.status AS session_status FROM tasks t
+               LEFT JOIN sessions s ON s.task_id=t.id AND s.role='worker'
+               ORDER BY t.created_at DESC LIMIT 20"""
+        )
+        return {
+            "tasks": tasks,
+            "sessions": self.db.q("SELECT * FROM sessions ORDER BY updated_at DESC LIMIT 20"),
+            "approvals": self.pending_approvals(),
+            "timers": self.pending_timers(),
+            "messages": self.recent_messages(10),
+            "interventions": self.interventions(10),
+            "counts": {
+                "events": self.count_events(),
+                "queued": self.count_events("queued"),
+                "filtered": self.count_events("filtered"),
+                "dead": self.count_events("dead"),
+                "tasks_active": len(self.active_tasks()),
+                "pending_approvals": len(self.pending_approvals()),
+                "pending_messages": int(
+                    self.db.scalar("SELECT COUNT(*) FROM outbox WHERE status='pending'")
+                ),
+            },
+            "metrics": self.metric_totals(),
+            "queued_events": self.db.q(
+                "SELECT * FROM events WHERE status IN ('queued','claimed') ORDER BY created_at DESC LIMIT 20"
+            ),
+        }

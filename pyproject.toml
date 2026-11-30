@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alwayson"
+version = "0.1.0"
+description = "Always-on Agent demo: a durable, event-driven, router/worker agent runtime for Python"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "alwayson demo" }]
+dependencies = []
+
+[project.scripts]
+alwayson = "alwayson.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["alwayson*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

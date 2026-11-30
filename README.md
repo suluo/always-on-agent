@@ -1,0 +1,333 @@
+# alwayson
+
+> 用 Python 从零实现一个 **Always-on Agent** demo：平时休眠，事件到来时醒来，跨运行保留状态，在高风险操作前停下来等人批准，在崩溃后自己爬起来。
+
+这个项目把两篇公开架构设计拼在一起实现（不是调 API 的聊天壳）：
+
+- **Anthropic《Building always-on agents》**：Run / Session 分离、Event Inbox、Timers、四类 Memory、Deferred Tool Calls、Outbox。
+- **DeepSeek Harness《Super-agent 设计探索》**：Router / Worker 双层架构、两级事件过滤、Thread 订阅直通、Speculative Execution、异步 ReAct、Inline & Spill / Chain-of-Recall、计算/状态/环境分离、Watchdog。
+
+**零运行时依赖**（只用 Python 标准库 + SQLite），默认用确定性 Mock 模型离线演示；也可以切到 DeepSeek / OpenAI 兼容接口跑真实模型。
+
+---
+
+## 30 秒体验
+
+```bash
+cd always-on-agent
+python3 -m alwayson demo
+```
+
+你会看到一次生产事故的完整闭环（时间已压缩）：
+
+```text
+21:20:27.441 │ EVENT     │ im/im:team-checkout「监控告警：checkout-api p95 从 180ms 升到 1180ms…」
+21:20:27.502 │ ROUTER    │ 批处理 1 条事件（活跃任务 0）→ 1 项决策
+21:20:27.503 │ ROUTER    │ act「排查 checkout-api 生产异常」→ 任务 task_a3a5e736 / 会话 ses_c85d06b2
+21:20:27.547 │ FILTER    │ 规则层丢弃「李四 joined the channel」：社交/流程噪音
+21:20:27.893 │ APPROVAL  │ 挂起工具调用 apply_prod_config → 审批单 apr_cfcf4871
+21:20:27.9xx │ HUMAN     │ 模拟开发者批准 apr_cfcf4871
+21:20:28.7xx │ TIMER     │ 到期 follow-up → 唤醒同一会话
+21:20:28.741 │ TOOL      │ recall task:… · observe_metrics → status=healthy
+21:20:28.828 │ NOTE      │ 复查恢复，按通知策略保持沉默（不打扰人）
+```
+
+没有安装步骤，没有 API Key，没有外部服务。
+
+想看全部机制：
+
+```bash
+python3 -m alwayson demo all     # 5 个场景，约 15 秒
+python3 -m alwayson demo ambient # 主动巡查：该说话时说话，没结论就闭嘴
+python3 -m alwayson demo chaos   # 注入 Worker 崩溃，看 Watchdog 恢复
+```
+
+启动带 Webhook 和审批面板的服务：
+
+```bash
+python3 -m alwayson serve --demo
+# 浏览器打开 http://127.0.0.1:8765
+```
+
+面板会列出等待审批的高风险操作，点「批准」后 Agent 从断点继续；也可以：
+
+```bash
+python3 -m alwayson approve <审批单ID> --note "同意发布"
+python3 -m alwayson send --source im --thread team-checkout --subject checkout-api \
+  --text "checkout 又有告警了" --addressed
+python3 -m alwayson status --home .alwayson
+```
+
+要求：Python **3.11+**，macOS / Linux（Windows 核心可运行，但 demo 里的 shell 命令按 Unix 写）。
+
+---
+
+## 五个演示场景
+
+| 场景 | 故事 | 演示的机制 |
+| --- | --- | --- |
+| `incident`（默认） | 告警爆发 → 排查 → 改代码 → 生产配置需审批 → 复查恢复 | Event Inbox、批处理、规则过滤、Router/Worker、Deferred Tool Call、Outbox、Timers、复查沉默 |
+| `ambient` | 没人 @ Agent，只是有人在群里讨论“下单转圈” | Speculative Execution、主动调查、有结论才汇报、没结论保持沉默 |
+| `digest` | 周期性巡检摘要 | 循环 Timer → 事件 → Router → Worker，只发一次不刷屏 |
+| `async` | 让 Agent 跑完整回归 | 异步 ReAct：`start_job` 立即返回 Started，本轮休眠，作业完成后作为新事件唤醒 |
+| `chaos` | Worker 在改完代码后突然崩溃 | Watchdog：心跳停止 → run 标记中断 → 重投事件 → 从会话日志断点续跑 |
+
+每个场景使用独立的状态目录（`.alwayson/demos/<scenario>-<timestamp>/`），可以直接用 `sqlite3` 检查所有表。
+
+---
+
+## 架构
+
+```mermaid
+flowchart LR
+  subgraph Sources[外部世界]
+    IM[IM / 群聊]
+    GH[GitHub / PR]
+    CI[CI / 监控]
+    Mail[邮件 / 日历]
+  end
+
+  IM -->|webhook| Inbox
+  GH -->|webhook| Inbox
+  CI -->|webhook| Inbox
+  Mail -->|webhook| Inbox
+  Timers[Timers<br/>follow-up / schedule] --> Inbox
+  Jobs[后台任务结果] --> Inbox
+  Approvals[人工审批结果] --> Inbox
+
+  Inbox[(Event Inbox<br/>SQLite · 去重)] --> Filters[规则层过滤]
+  Filters --> Router[Router<br/>批处理 · 语义判断]
+  Router -->|act / speculate| Task[Task + Worker Session]
+  Router -->|attach| Threads[Thread 订阅]
+  Threads -->|直通，跳过 Router| Worker
+  Task --> Worker[Worker<br/>ReAct · 工具]
+  Worker <--> Sandbox[Sandbox<br/>文件 / shell]
+  Worker <--> Memory[(Memory / Artifacts)]
+  Worker <--> Session[(Session Log)]
+  Worker -->|高风险调用| Approval[Deferred Approval]
+  Worker --> Outbox[(Outbox)]
+  Watchdog[Watchdog] -.-> Worker
+  Worker -->|publish| Outbox -->|deliver| Channels[IM / 面板 / 日志]
+```
+
+### 为什么是 Run 而不是“一直跑的循环”
+
+Agent 大部分时间在**休眠**。一个 `Run` 由事件触发：加载会话日志和记忆 → 最多 N 步工具循环 → 写回状态 → 结束。会话（`sessions` + `session_log`）是持久的，运行进程可以是“牲口”（cattle），崩了换一个进程、从日志继续。
+
+这对应 Anthropic 的核心区分：
+
+- **Run**：一次唤醒后的执行（`runs` 表）。
+- **Session**：消息与工具调用的持久记录（`session_log` 表，append-only）。
+- **Context window**：只是 session log 的一个视图；压缩/摘要只改变视图，不删除日志（`context.py`）。
+
+### 为什么是 Router / Worker 两层
+
+- **Router** 是唯一能“创建工作”的角色：接收批量事件、维护全局任务视图、决定 `act / attach / ignore / speculate`。它不执行工具，也不直接回复用户。
+- **Worker** 每个任务一个隔离会话，在自己的上下文里执行工具、发消息、请求审批。某个 Worker 卡住不会阻塞 Router 或别的 Worker。
+- **Thread 订阅直通**：Worker 接手一个 Thread 后，后续事件直接进入该 Worker，不再经过 Router。demo 的 incident 场景里可以看到 `↪ 直通`，这就是论文中 Router 负载下降的来源。
+
+---
+
+## 概念 → 代码映射
+
+### Anthropic：Always-on Agent 的五个构件
+
+| 论文概念 | 本 demo 的落地 | 关键代码 |
+| --- | --- | --- |
+| Run / Session 分离 | 每次唤醒建 `run` 记录；`session_log` 跨 run 持久；Worker 死亡可换进程续跑 | [`worker.py`](alwayson/worker.py)、[`store.py`](alwayson/store.py) |
+| Event Inbox | `events` 表：持久化、按 `dedupe_key` 去重、状态机 `queued→claimed→done/failed/ignored`、失败退避 | [`db.py`](alwayson/db.py)、[`runtime.py`](alwayson/runtime.py) |
+| Handler 快速返回 | HTTP `POST /webhook/<source>` 只做校验与写入，立即 202；过滤与执行都在后台 | [`server.py`](alwayson/server.py) |
+| Timers | `timers` 表区分一次性 `followup` 与循环 `schedule`；到期转成事件，带稳定去重键 | [`timers.py`](alwayson/timers.py) |
+| 四类 Memory | `instruction`（每次加载）、`note`（按需索引）、`sent`（避免重复通知）、任务进度 | [`memory.py`](alwayson/memory.py) |
+| 上下文压缩 | 超过预算时把旧日志摘要到 `sessions.summary`，日志不丢；崩溃后修复悬空 tool_call | [`context.py`](alwayson/context.py) |
+| Deferred Tool Calls | 高风险工具不阻塞线程：落审批单 → 会话休眠 → 人工处理 → 结果作为新事件唤醒同一会话 | [`approvals.py`](alwayson/approvals.py) |
+| Outbox | Agent 只写消息，Dispatcher 负责投递、重试、死信；通知策略与传输分离 | [`outbox.py`](alwayson/outbox.py) |
+| 凭据隔离 | demo 的 shell 子进程只继承最小环境变量，不继承父进程 API Key；生产应使用 Vault / 代理 | [`sandbox.py`](alwayson/sandbox.py) |
+
+### DeepSeek：Super-agent 的系统设计
+
+| 论文概念 | 本 demo 的落地 | 关键代码 |
+| --- | --- | --- |
+| Router / Worker 双层 | Router 决策、Worker 隔离执行；Worker 不直接“对用户说话”，结果走 Outbox | [`router.py`](alwayson/router.py)、[`worker.py`](alwayson/worker.py) |
+| 两级过滤 | 程序规则（噪音/机器人/突发重复）→ 模型语义判断（`ignore`） | [`filters.py`](alwayson/filters.py)、Router prompt |
+| Thread 订阅 / 事件直通 | `threads.subscribed_session`；后续事件跳过 Router，直接唤醒原 Worker | [`runtime.py`](alwayson/runtime.py) `_pump_locked` |
+| Speculative Execution | `mode=speculative`：后台调查、只读与验证，**不允许改生产配置**；没结论就 `finish(quiet)` | [`worker.py`](alwayson/worker.py)、[`llm.py`](alwayson/llm.py) Mock 策略 |
+| 异步 ReAct | `start_job` 立即返回 Started；作业完成写入 `job_result` 事件，唤醒同一会话 | [`tools.py`](alwayson/tools.py)、[`runtime.py`](alwayson/runtime.py) `_execute_job` |
+| Inline & Spill | 短记忆/进度内联到 system prompt；大工具输出写入 `artifacts`，上下文里只留句柄和预览 | [`memory.py`](alwayson/memory.py)、[`context.py`](alwayson/context.py) |
+| Chain of Recall | `recall(task:/thread:/session:/event:)` 沿引用找回 thread、task、session、artifact、timer | [`memory.py`](alwayson/memory.py) `ChainOfRecall` |
+| 计算 / 状态 / 环境分离 | 编排与状态在 SQLite；沙箱是独立目录；换机器只需换 `Sandbox` / 数据库 | [`config.py`](alwayson/config.py)、[`sandbox.py`](alwayson/sandbox.py) |
+| Watchdog | 独立循环：心跳超时 → 中断 run、重投事件；任务停滞 → 升级给人；审批超时 → 自动拒绝 | [`watchdog.py`](alwayson/watchdog.py) |
+| 面向人的交互 | 面板只突出“需要你处理”；通知有预算（去重、低置信度抑制、沉默） | [`server.py`](alwayson/server.py)、[`outbox.py`](alwayson/outbox.py) |
+
+---
+
+## 一次事故的生命周期
+
+1. **事件进入**：IM webhook 写入 `events`，返回 202；规则层拦掉“joined / +1 / 机器人重复告警”。
+2. **Router 批处理**：把同时到达的事件合成一次模型调用；同一 `subject` 已有任务时 `attach`，而不是开新任务。
+3. **创建 Task + Worker Session**：任务、会话、线程订阅在一个事务里建立；事件被重新排队并 pin 到该会话。
+4. **Worker 观察**：`observe_metrics` 确认 p95/错误率；`search_code` + `read_file` 找到 retry 配置。
+5. **沙箱修复**：`apply_patch` 修改代码，`run_shell` 跑回归；这些都是真实文件修改和真实子进程。
+6. **高风险动作**：`apply_prod_config` 被 harness 拦截 → 审批单 + Outbox 审批卡 → 本轮结束，Worker 线程释放。
+7. **人工批准**：审批结果写入日志（带原 `tool_call_id`），插入一个 `approval_resolved` 事件，唤醒**同一个**会话。
+8. **交付 + 复查计划**：Worker 发布一条报告到 IM，`schedule_followup` 安排 6 秒后复查；本轮休眠。
+9. **定时唤醒**：Timer 到期 → 同一会话醒来 → `recall` 找回上下文 → 复查指标健康 → **保持沉默**，任务结束。
+10. **全程可观测**：`runs` / `metrics` / `outbox` / `interventions` 都有记录，`alwayson report` 汇总 p50/p95、路由批次、直通、审批、沉默与恢复次数。
+
+Web 面板和 `status` 命令看到的都是同一份 SQLite 状态。
+
+---
+
+## 目录结构
+
+```text
+always-on-agent/
+├── alwayson/
+│   ├── config.py        # AOA_* 环境变量、时间压缩、阈值
+│   ├── db.py            # SQLite schema（events/threads/tasks/sessions/...）
+│   ├── store.py         # 所有 SQL；去重、claim、状态机、恢复
+│   ├── runtime.py       # 组合根 + pump/scheduler/outbox/watchdog 线程
+│   ├── router.py        # 批处理、语义决策、act/attach/speculate
+│   ├── worker.py        # Run 循环、工具调度、审批挂起、崩溃注入
+│   ├── context.py       # session log → 模型上下文、压缩、artifact 溢出
+│   ├── memory.py        # 长期记忆、Inline & Spill、Chain-of-Recall
+│   ├── filters.py       # 第一级程序规则过滤
+│   ├── timers.py        # follow-up / recurring schedule
+│   ├── approvals.py     # Deferred Tool Calls
+│   ├── outbox.py        # 通知策略 + 可靠投递
+│   ├── watchdog.py      # 心跳、停滞、审批超时
+│   ├── tools.py         # 13 个 Worker 工具及风险等级
+│   ├── sandbox.py       # 目录 jail + shell 策略
+│   ├── llm.py           # Mock 策略 + OpenAI 兼容客户端
+│   ├── prompts.py       # Router / Worker / 压缩提示词
+│   ├── server.py        # webhook + 审批面板 + JSON API
+│   ├── cli.py           # demo / serve / send / approve / status / report
+│   └── demo/
+│       ├── world.py     # 可因果影响指标的模拟仓库
+│       └── scenarios.py # 5 个端到端场景
+├── docs/architecture.md # 更细的内部设计、状态机、故障矩阵
+├── tests/test_runtime.py   # 18 个测试
+├── pyproject.toml
+└── Makefile
+```
+
+---
+
+## HTTP API
+
+```bash
+# 1) 启动
+python3 -m alwayson serve --demo
+
+# 2) 外部事件（Handler 只落库，立即返回）
+curl -s -X POST http://127.0.0.1:8765/webhook/im \
+  -H 'content-type: application/json' \
+  -d '{"text":"checkout 又超时了","thread":"team-checkout","subject":"checkout-api","addressed_to_agent":true}'
+
+# 3) 审批
+curl -s -X POST http://127.0.0.1:8765/api/approvals/<id> \
+  -H 'content-type: application/json' \
+  -d '{"decision":"approve","note":"已确认影响面"}'
+
+# 4) 观察
+curl -s http://127.0.0.1:8765/api/status | python3 -m json.tool
+curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
+```
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/` | 审批面板（只展示需要人处理的内容） |
+| POST | `/webhook/<source>` | 事件入口，202；按 `id` 去重 |
+| POST | `/api/approvals/<id>` | `approve` / `deny`；表单或 JSON |
+| GET | `/api/status` | 任务、审批、消息、事件计数与指标 |
+| GET | `/api/metrics` | 运行摘要 + 原始指标 |
+| GET | `/api/events`、`/api/outbox` | 最近事件与投递记录 |
+
+服务默认只绑定 `127.0.0.1`，没有鉴权，**只用于本地 demo**。
+
+同一个 `AOA_HOME` 同时只应有一个 Runtime 进程。启动时会把遗留的 `claimed` 事件、`sending` 消息和 `running` 会话恢复为可处理状态；两个进程共享同一目录会互相“抢”在途工作。
+
+---
+
+## 接真实模型
+
+默认 `AOA_LLM=mock`。Mock 不是语言模型，而是一个确定性的 ReAct 策略：它读取同一份 prompt、调用同一套工具、经过同一套权限与恢复逻辑，所以整个运行时是“真的”，只有“大脑”是模拟的。
+
+切到 DeepSeek（OpenAI 兼容）：
+
+```bash
+export AOA_LLM=deepseek
+export AOA_API_KEY=sk-...
+export AOA_MODEL=deepseek-chat
+export AOA_SPEED=1            # 真实模型不要压缩时间
+export AOA_STALE_SECONDS=120  # 给模型调用留足心跳窗口
+python3 -m alwayson serve
+```
+
+也可以指向任何 OpenAI 兼容端点：
+
+```bash
+export AOA_LLM=openai
+export AOA_BASE_URL=http://127.0.0.1:8000/v1
+export AOA_API_KEY=local
+export AOA_MODEL=my-model
+```
+
+真实模型模式下，Router 输出 JSON 决策、Worker 使用 function calling；解析失败会退避重试。建议先用 `demo` 熟悉状态机，再用 `serve` 接真实模型。
+
+常用环境变量：
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `AOA_LLM` | `mock` | `mock` / `deepseek` / `openai` |
+| `AOA_API_KEY` | - | 也接受 `DEEPSEEK_API_KEY` |
+| `AOA_BASE_URL` | 按 provider | 兼容端点根路径 |
+| `AOA_MODEL` | `deepseek-chat` | 模型名 |
+| `AOA_SPEED` | `1.0` | demo 时间压缩倍数（只建议 mock 使用） |
+| `AOA_HOME` | `.alwayson` | 状态目录（SQLite + workspace + logs） |
+| `AOA_MAX_STEPS` | `14` | 单次 Run 的工具步数上限 |
+| `AOA_TOKEN_BUDGET` | `7000` | 上下文预算（粗略字符估算） |
+| `AOA_STALE_SECONDS` | `90` | Watchdog 心跳阈值 |
+| `AOA_APPROVAL_TTL` | `3600` | 审批超时（秒），超时自动拒绝 |
+| `AOA_CHAOS` | 空 | `crash_after_patch` 注入崩溃 |
+
+---
+
+## 测试
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+18 个测试覆盖：Inbox 去重、规则过滤、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃后恢复、HTTP 归一化。
+
+---
+
+## 设计边界（请勿直接用于生产）
+
+这是一个**可运行的架构 demo**，刻意保持小而透明。真实上线前需要替换/加强：
+
+- **Mock 大脑**：默认策略是规则驱动的；开放域任务需要真实模型。
+- **沙箱**：本地目录 + shell 黑名单，不是容器/微虚拟机。它能阻止路径逃逸，但不是安全边界。
+- **单机 SQLite**：没有分布式租约、多副本、消息队列。多进程同时消费会重复执行；生产建议 Postgres + 任务队列 + 幂等键。
+- **At-least-once**：事件/后台任务可能重复投递；“先执行外部副作用、后写结果”的窗口需要业务幂等。审批单本身是原子状态转换，但同样存在“副作用已发生、进程崩溃”的极小窗口。
+- **凭据**：没有 Vault/代理层；demo 只让子进程继承最小环境变量，不能替代真正的凭据隔离。
+- **安全**：HTTP 无鉴权、只监听 localhost；生产必须加认证、限流、请求签名。
+- **Watchdog**：当前是确定性的心跳/停滞检测；论文里“用模型判断进度是否偏离”没有实现（接口留好了）。
+- **记忆整理**：实现了压缩与 Spill，没有实现论文提到的 Dreaming / 长期记忆自动整理。
+- **可观测性**：`metrics` 表 + JSON API，不是 OpenTelemetry；生产应接入 trace/metrics。
+
+---
+
+## 参考
+
+- Anthropic, *[Building always-on agents](https://claude.com/resources/articles/building-always-on-agents)* — Run/Session、Event Inbox、Timers、Memory、Permissions、Outbox。
+- Anthropic, *[Scaling Managed Agents with stable interfaces](https://www.anthropic.com/research/managed-agents)* — 分离 brain / hands / session，session 作为 context window 之外的对象。
+- Claude Platform, *[Managed Agents overview](https://platform.claude.com/docs/en/managed-agents/overview)*。
+- DeepSeek Harness, *Super-agent 设计探索：迈向更自主的 Agent 系统*，2026-10-31；中文解读：[IT之家](https://m.sohu.com/a/1095485776_114760/)。
+- DeepSeek Harness, *[dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype)* — 生产取向的参考原型（TypeScript / DSH 插件），本项目是它的 Python 教学版精简实现。
+- 七牛开发者, *[Anthropic：Agent 不必一直运行，也能持续工作](https://developer.aliyun.com/article/1785161)* — 对五构件与运行闭环的中文拆解。
+
+## License
+
+MIT

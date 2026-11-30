@@ -1,0 +1,233 @@
+"""Command line entry point."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from .config import Settings, load_dotenv
+from .console import Console
+from .db import Database
+from .demo.scenarios import SCENARIOS, run as run_demo
+from .metrics import collect, lines as summary_lines
+from .server import serve
+from .store import Store
+from .util import clip
+
+
+def _default_url() -> str:
+    return os.environ.get("AOA_URL", "http://127.0.0.1:8765")
+
+
+def _post_json(url: str, payload: dict) -> dict:
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            body = response.read().decode("utf-8")
+            return json.loads(body) if body else {}
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")
+        raise SystemExit(f"请求失败 HTTP {exc.code}: {detail}")
+    except urllib.error.URLError as exc:
+        raise SystemExit(
+            f"无法连接 {url}：{exc.reason}。先运行 `alwayson serve --demo`，或用 --url 指定地址。"
+        )
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    console = Console(color=False if args.no_color else None, quiet=args.quiet)
+    report = run_demo(args.scenario, args.speed, console)
+    console.raw(f"  状态目录: {report.home}")
+    console.raw("  下一步: alwayson status --home " + str(report.home))
+    return 0 if report.ok else 1
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    home = Path(args.home).expanduser()
+    settings = Settings(
+        home=home,
+        speed=args.speed,
+        host=args.host,
+        port=args.port,
+    )
+    console = Console(color=False if args.no_color else None)
+    try:
+        serve(settings, console, demo=args.demo)
+    except OSError as exc:
+        console.raw(f"无法监听 {args.host}:{args.port} — {exc}")
+        return 1
+    return 0
+
+
+def cmd_send(args: argparse.Namespace) -> int:
+    payload = {
+        "text": args.text,
+        "thread": args.thread,
+        "subject": args.subject,
+        "kind": args.kind,
+        "external_id": args.external_id,
+        "sender": args.sender,
+        "from_bot": args.from_bot,
+        "addressed_to_agent": args.addressed,
+    }
+    result = _post_json(f"{args.url.rstrip('/')}/webhook/{args.source}", payload)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_resolve(args: argparse.Namespace, approved: bool) -> int:
+    decision = "approve" if approved else "deny"
+    result = _post_json(
+        f"{args.url.rstrip('/')}/api/approvals/{args.approval_id}",
+        {"decision": decision, "note": args.note, "by": args.by},
+    )
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _open_store(home: str) -> tuple[Store, Database]:
+    path = Path(home).expanduser().resolve()
+    db_path = path / "alwayson.sqlite"
+    if not db_path.exists():
+        raise SystemExit(f"没有找到数据库 {db_path}。先运行 `alwayson demo` 或 `alwayson serve`。")
+    db = Database.open(db_path)
+    return Store(db), db
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    store, db = _open_store(args.home)
+    try:
+        snapshot = store.status_snapshot()
+        if args.json:
+            print(json.dumps(snapshot, ensure_ascii=False, indent=2, default=str))
+            return 0
+        console = Console()
+        console.banner(
+            "alwayson 状态",
+            [
+                f"数据库: {Path(args.home).expanduser().resolve() / 'alwayson.sqlite'}",
+                *summary_lines(store),
+            ],
+        )
+        if snapshot["approvals"]:
+            console.raw("待审批：")
+            for row in snapshot["approvals"]:
+                console.raw(f"  {row['id']}  {row['tool']:<20} {clip(row['reason'], 70)}")
+        console.raw("")
+        console.raw("任务：")
+        for task in snapshot["tasks"][:10]:
+            console.raw(
+                f"  {task['id']}  {task['status']:<16} {task['mode']:<11} {clip(task['title'], 50)}"
+            )
+        console.raw("")
+        console.raw("最近消息：")
+        for message in reversed(snapshot["messages"][:6]):
+            console.raw(
+                f"  [{message['status']:<7}] {message['channel']:<20} {clip(message['text'], 70)}"
+            )
+        return 0
+    finally:
+        db.close()
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    store, db = _open_store(args.home)
+    try:
+        console = Console()
+        console.banner("alwayson 运行摘要", summary_lines(store))
+        data = collect(store)
+        console.raw(f"  tokens≈{data['tokens']} · 运行 {data['runs']} 次 · 任务完成 {data['tasks_finished']}")
+        return 0
+    finally:
+        db.close()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="alwayson",
+        description="Always-on Agent demo: durable events, Router/Worker, approvals, timers, watchdog.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    demo = sub.add_parser("demo", help="运行端到端演示场景")
+    demo.add_argument(
+        "scenario",
+        nargs="?",
+        default="incident",
+        choices=[*SCENARIOS.keys(), "all"],
+        help="incident(默认) / ambient / digest / async / chaos / all",
+    )
+    demo.add_argument("--speed", type=float, default=4.0, help="时间压缩倍数（默认 4）")
+    demo.add_argument("--no-color", action="store_true", help="关闭 ANSI 颜色")
+    demo.add_argument("--quiet", action="store_true", help="只输出摘要")
+    demo.set_defaults(func=cmd_demo)
+
+    serve_cmd = sub.add_parser("serve", help="启动 webhook + 审批面板")
+    serve_cmd.add_argument("--port", type=int, default=int(os.environ.get("AOA_PORT", "8765")))
+    serve_cmd.add_argument("--host", default=os.environ.get("AOA_HOST", "127.0.0.1"))
+    serve_cmd.add_argument("--home", default=os.environ.get("AOA_HOME", ".alwayson"))
+    serve_cmd.add_argument("--speed", type=float, default=1.0)
+    serve_cmd.add_argument("--demo", action="store_true", help="启动后自动投递一组演示事件")
+    serve_cmd.add_argument("--no-color", action="store_true")
+    serve_cmd.set_defaults(func=cmd_serve)
+
+    send = sub.add_parser("send", help="向运行中的服务发送一条事件")
+    send.add_argument("--source", default="im", help="来源，例如 im / github / ci")
+    send.add_argument("--thread", default=None, help="线程键，例如 team-checkout")
+    send.add_argument("--subject", default=None, help="主题/服务名，例如 checkout-api")
+    send.add_argument("--kind", default="message", help="事件类型")
+    send.add_argument("--text", required=True)
+    send.add_argument("--sender", default=None)
+    send.add_argument("--external-id", default=None)
+    send.add_argument("--from-bot", action="store_true")
+    send.add_argument("--addressed", action="store_true", help="是否明确 @ 了 Agent")
+    send.add_argument("--url", default=_default_url())
+    send.set_defaults(func=cmd_send)
+
+    approve = sub.add_parser("approve", help="批准一个挂起的工具调用")
+    approve.add_argument("approval_id")
+    approve.add_argument("--note", default="")
+    approve.add_argument("--by", default="cli")
+    approve.add_argument("--url", default=_default_url())
+    approve.set_defaults(func=lambda args: cmd_resolve(args, True))
+
+    deny = sub.add_parser("deny", help="拒绝一个挂起的工具调用")
+    deny.add_argument("approval_id")
+    deny.add_argument("--note", default="")
+    deny.add_argument("--by", default="cli")
+    deny.add_argument("--url", default=_default_url())
+    deny.set_defaults(func=lambda args: cmd_resolve(args, False))
+
+    status = sub.add_parser("status", help="查看持久化状态")
+    status.add_argument("--home", default=os.environ.get("AOA_HOME", ".alwayson"))
+    status.add_argument("--json", action="store_true")
+    status.set_defaults(func=cmd_status)
+
+    report = sub.add_parser("report", help="打印运行摘要")
+    report.add_argument("--home", default=os.environ.get("AOA_HOME", ".alwayson"))
+    report.set_defaults(func=cmd_report)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return int(args.func(args))
+    except KeyboardInterrupt:
+        print("\n已停止。")
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
