@@ -17,10 +17,10 @@ from .context import SessionContext
 from .llm import LLM
 from .memory import ChainOfRecall, Memory
 from .outbox import NotificationGate
-from .prompts import worker_system_prompt
+from .prompts import desktop_system_prompt, worker_system_prompt
 from .sandbox import Sandbox
 from .store import FINAL_TASK_STATUSES, Store
-from .tools import TOOLS, ToolContext, ToolResult, execute_tool, worker_tool_specs
+from .tools import TOOLS, ToolContext, ToolResult, desktop_tool_specs, execute_tool, worker_tool_specs
 from .util import clip, uj
 
 TERMINAL_STATUSES = set(FINAL_TASK_STATUSES) | {"blocked"}
@@ -105,9 +105,11 @@ class Worker:
                 )
             self.store.metric("runs_woken")
 
+        desktop = self._is_desktop(task)
         channels = [row["key"] for row in self.store.threads_for_session(session_id)]
         if not channels and task.get("thread_key"):
             channels = [task["thread_key"]]
+        specs = desktop_tool_specs() if desktop else worker_tool_specs()
         self.console.log(
             "WORKER",
             f"唤醒 {session_id}（{run_id}）· 任务 {task['id']}「{clip(task['title'], 30)}」· 事件 {len(events)}",
@@ -132,7 +134,7 @@ class Worker:
                 response = self.llm.chat(
                     system=system,
                     messages=messages,
-                    tools=worker_tool_specs(),
+                    tools=specs,
                     purpose="worker",
                 )
                 usage = response.usage or {}
@@ -181,7 +183,11 @@ class Worker:
                         )
                         continue
 
-                    if tool.risk == "high" and task.get("mode") == "speculative":
+                    if (
+                        tool.risk == "high"
+                        and task.get("mode") == "speculative"
+                        and call.name != "ask_user"
+                    ):
                         output = (
                             "ERROR: 主动巡查任务不允许执行高风险操作；"
                             "请只给出建议，把变更留给用户确认。"
@@ -190,7 +196,11 @@ class Worker:
                         continue
 
                     if tool.risk == "high":
-                        reason = str(call.arguments.get("reason") or f"{tool.name} 需要人工确认")
+                        reason = str(
+                            call.arguments.get("reason")
+                            or call.arguments.get("question")
+                            or f"{tool.name} 需要人工确认"
+                        )
                         if self.approvals is None:
                             output = "ERROR: approval service unavailable"
                             self._record_tool_result(
@@ -313,12 +323,21 @@ class Worker:
 
     # ------------------------------------------------------------------ helpers
     def _system(self, task: dict, session: dict, channels: list[str]) -> str:
+        memory = self.memory.inline_context(task, session)
+        if self._is_desktop(task):
+            return desktop_system_prompt(task, memory)
         return worker_system_prompt(
             task=task,
-            memory_inline=self.memory.inline_context(task, session),
+            memory_inline=memory,
             channels=channels,
             workspace=str(self.settings.workspace),
         )
+
+    @staticmethod
+    def _is_desktop(task: dict) -> bool:
+        return (task.get("subject") or "") in ("local-files", "local-system") or (
+            task.get("thread_key") or ""
+        ).startswith("mac:")
 
     def _format_event(self, event: dict) -> str:
         if event["source"] == "timer":

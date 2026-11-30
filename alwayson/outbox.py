@@ -15,7 +15,7 @@ from typing import Protocol
 from .config import Settings
 from .console import Console
 from .store import Store
-from .util import clip, now_iso
+from .util import clip, now_iso, uj
 
 
 class Channel(Protocol):
@@ -124,14 +124,25 @@ class NotificationGate:
         return {"sent": True, "message_id": message_id}
 
     def approval_card(self, approval: dict, task: dict | None, session: dict) -> str:
-        text = (
-            f"需要你确认一个高风险操作（{approval['risk']}）\n"
-            f"审批单：{approval['id']}\n"
-            f"动作：{approval['tool']}\n"
-            f"原因：{approval['reason']}\n"
-            f"参数：{clip(approval['args'], 400)}\n"
-            f"Agent 已暂停本轮执行，等待你的决定。"
-        )
+        args = uj(approval.get("args"), {}) or {}
+        if approval["tool"] == "ask_user":
+            detail = str(args.get("detail") or "").strip()
+            text = (
+                f"需要你的决定\n"
+                f"{args.get('question') or approval['reason']}\n"
+                + (f"{detail}\n" if detail else "")
+                + f"审批单：{approval['id']}\n"
+                "请在弹窗中选择「确认」或「取消」。"
+            )
+        else:
+            text = (
+                f"需要你确认一个高风险操作（{approval['risk']}）\n"
+                f"审批单：{approval['id']}\n"
+                f"动作：{approval['tool']}\n"
+                f"原因：{approval['reason']}\n"
+                f"参数：{clip(approval['args'], 400)}\n"
+                f"Agent 已暂停本轮执行，等待你的决定。"
+            )
         message_id, _ = self.store.enqueue_message(
             channel=(task or {}).get("thread_key") or session.get("thread_key") or "console",
             text=text,

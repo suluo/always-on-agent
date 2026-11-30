@@ -175,6 +175,14 @@ class MockLLM:
                     assignment=text,
                     channel=card.get("thread"),
                 )
+            elif source == "mac":
+                decision.update(
+                    action="act",
+                    reason="本机监控事件，交给桌面 Worker 判断是否需要人处理",
+                    title=f"本机事件：{clip(text, 30)}",
+                    assignment=text,
+                    channel=card.get("thread"),
+                )
             elif re.search(r"(告警|alert|p95|错误率|error rate|宕机|不可用|down|5xx|重复扣款|暴增)", low) or kind in (
                 "alert",
                 "ci_failed",
@@ -264,6 +272,36 @@ class MockLLM:
                     confidence=0.85,
                 )
             return _tool_call("finish", summary="巡检摘要已发送", outcome="done")
+
+        # ---- desktop watch ---------------------------------------------------
+        desktop_task = (task.get("subject") or "") in ("local-files", "local-system") or (
+            task.get("thread") or ""
+        ).startswith("mac:")
+        if desktop_task:
+            event_text = re.sub(r"^\[[^\]]+\]\s+\S+\s+@\s+\S+：", "", last_user).strip()
+            needs_decision = (
+                "需要确认" in event_text
+                or "安装包" in event_text
+                or "可执行" in event_text
+                or re.search(r"\.(pkg|dmg|app|command|sh|bash|zsh|terminal)\b", event_text, re.I)
+            )
+            if needs_decision:
+                if not has("ask_user"):
+                    return _tool_call(
+                        "ask_user",
+                        question="这个安装包/可执行文件是你预期下载的吗？",
+                        detail=clip(event_text, 300),
+                    )
+                if re.search(r"(DENIED|拒绝|canceled|取消)", last_result or "", re.I):
+                    return _tool_call(
+                        "finish", summary="用户取消了本机文件处理；不做任何操作。", outcome="silent", quiet=True
+                    )
+                return _tool_call("finish", summary="用户已确认知晓该本机文件。", outcome="done", quiet=True)
+            if "磁盘" in event_text or "电量" in event_text or "空间" in event_text:
+                if not has("publish"):
+                    return _tool_call("publish", channel=channel, text=clip(event_text, 300), confidence=0.9)
+                return _tool_call("finish", summary="本机系统提醒已发送", outcome="done")
+            return _tool_call("finish", summary="本机事件无需提醒。", outcome="silent", quiet=True)
 
         # ---- timer recheck ---------------------------------------------------
         if "[定时器]" in last_user and "[定时计划]" not in last_user:

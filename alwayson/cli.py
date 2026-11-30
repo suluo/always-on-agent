@@ -17,6 +17,7 @@ from .demo.scenarios import SCENARIOS, run as run_demo
 from .llm import build_llm
 from .metrics import collect, lines as summary_lines
 from .server import serve
+from .watch import run_watch
 from .store import Store
 from .util import clip
 
@@ -178,6 +179,33 @@ def cmd_connect(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_watch(args: argparse.Namespace) -> int:
+    directories = [
+        Path(part.strip()).expanduser().resolve()
+        for part in args.dirs.split(",")
+        if part.strip()
+    ]
+    existing = [directory for directory in directories if directory.is_dir()]
+    if not existing:
+        print(f"没有可监控的目录：{args.dirs}。用 --dirs 指定，例如 --dirs ~/Desktop,~/Downloads")
+        return 2
+    console = Console(color=False if args.no_color else None)
+    run_watch(
+        home=Path(args.home).expanduser(),
+        directories=existing,
+        interval=args.interval,
+        popups=not args.no_popups,
+        popup_timeout=args.popup_timeout,
+        ui=not args.no_ui,
+        port=args.port,
+        demo=args.demo,
+        system_checks=not args.no_system,
+        run_for=args.run_for,
+        console=console,
+    )
+    return 0
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     settings = Settings()
     print(f"LLM={settings.llm} model={settings.model} base={settings.base_url}")
@@ -270,6 +298,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = sub.add_parser("doctor", help="检查当前模型连接")
     doctor.set_defaults(func=cmd_doctor)
+
+    watch = sub.add_parser("watch", help="监控本机文件/系统事件，用 macOS 弹窗提醒")
+    watch.add_argument("--dirs", default="~/Desktop,~/Downloads", help="逗号分隔的监控目录")
+    watch.add_argument("--interval", type=float, default=2.0, help="文件轮询间隔（秒）")
+    watch.add_argument("--home", default=".alwayson/watch", help="看护状态目录")
+    watch.add_argument("--port", type=int, default=8766, help="备用面板端口（默认 8766）")
+    watch.add_argument("--popup-timeout", type=int, default=300, help="确认弹窗等待秒数")
+    watch.add_argument("--no-popups", action="store_true", help="只写终端/面板，不弹 macOS 通知")
+    watch.add_argument("--no-ui", action="store_true", help="不启动备用面板")
+    watch.add_argument("--no-system", action="store_true", help="不做磁盘/电量检查")
+    watch.add_argument("--demo", action="store_true", help="投递一组演示提醒/确认事件")
+    watch.add_argument("--run-for", type=float, default=0.0, help="运行指定秒数后退出（0=一直运行）")
+    watch.add_argument("--no-color", action="store_true")
+    watch.set_defaults(func=cmd_watch)
     return parser
 
 

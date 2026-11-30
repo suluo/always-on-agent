@@ -20,6 +20,7 @@
 | `Sandbox` | `sandbox.py` | 目录 jail；文件读写；正则搜索；shell 超时/黑名单 | 容器隔离 |
 | `DashboardServer` | `server.py` | webhook、审批面板、JSON API | 业务逻辑 |
 | `MockLLM` / `DeepSeekMessagesLLM` / `OpenAICompatLLM` | `llm.py` | 同一 `chat()` 接口下的离线策略 / DeepSeek Messages / OpenAI 兼容端点 | 工具执行 |
+| `DesktopChannel` / `LocalEventWatcher` / `watch` | `desktop.py`, `watch.py` | macOS 通知/确认弹窗；新文件与磁盘/电量事件；备用面板 | 读取文件内容、自动处置 |
 | `connect` | `connect.py` | 读取本机 DSH profile 的 provider/model 与账号 grant，生成 0600 的 `.env` | 调用模型 |
 
 依赖方向：`Runtime` → 所有组件；`Router`/`Worker` → `Store` + `LLM` + 工具；`Watchdog`/`Scheduler`/`Outbox` 只依赖 `Store`。没有循环导入。
@@ -154,7 +155,8 @@ def worker_run(session_id, events):
 3. **Sandbox** 做路径归一化，禁止逃出 workspace；shell 有超时和危险命令黑名单。这**不是**容器级隔离。
 4. **子进程环境**只传 `PATH/HOME/LANG`，父进程的 API Key 不会进入工具 shell。真实系统仍应使用凭据代理/Vault。
 5. **HTTP** 仅监听 loopback，无鉴权；生产必须加认证与请求签名。
-6. **本机凭据**：`alwayson connect --from-dsh` 会把 DSH 的本地账号 grant 写入 0600 的 `.env`。这只是本机开发便利，不是多租户凭据方案；不要把 `.env` 或 grant 复制到共享环境。
+6. **本机看护**：`alwayson watch` 只把文件名/大小/时间/目录作为事件元数据送入模型，不读取内容；弹窗确认不会执行安装、打开、移动或删除。macOS 通知权限由系统控制，弹窗失败时面板仍可审批。
+7. **本机凭据**：`alwayson connect --from-dsh` 会把 DSH 的本地账号 grant 写入 0600 的 `.env`。这只是本机开发便利，不是多租户凭据方案；不要把 `.env` 或 grant 复制到共享环境。
 
 ## 8. 扩展点
 
@@ -175,9 +177,9 @@ def worker_run(session_id, events):
 
 ## 10. 测试策略
 
-25 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
+32 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
 
-- 单元：过滤、去重、通知策略、Outbox 重试、压缩、悬空调用修复、Recall、Watchdog、DSH 凭据解析、Messages 协议转换。
+- 单元：过滤、去重、通知策略、Outbox 重试、压缩、悬空调用修复、Recall、Watchdog、DSH 凭据解析、Messages 协议转换、本机文件监控、桌面确认弹窗。
 - 集成：真实 Runtime + 沙箱，走完告警 → 审批 → 发布 → 定时复查 → 沉默；审批拒绝；崩溃恢复。
 - 场景：5 个 demo 本身就是端到端验收，可 `python3 -m alwayson demo all` 重复运行（Mock 确定性）。
 

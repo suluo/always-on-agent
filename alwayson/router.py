@@ -147,6 +147,15 @@ class Router:
         executed = 0
         for event, decision in zip(events, decisions):
             action = decision["action"]
+            if event.get("kind") == "needs_decision" and action == "ignore":
+                action = "act"
+                decision["action"] = "act"
+                decision["title"] = f"需要确认：{clip(event.get('text'), 40)}"
+                decision["assignment"] = (
+                    f"{event.get('text')}\n\n这是需要用户决定的本机事件。"
+                    "必须调用 ask_user 让用户确认，不要自行执行任何文件操作。"
+                )
+                decision["reason"] = "本机 needs_decision 事件不能静默忽略"
             try:
                 if action == "ignore":
                     self._ignore(event, decision)

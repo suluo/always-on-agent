@@ -110,8 +110,54 @@ def strip_json_fence(text: str) -> str:
     return text[start:]
 
 
-def parse_json_loose(text: str) -> Any:
-    try:
-        return json.loads(strip_json_fence(text))
-    except (TypeError, ValueError):
+def _balanced_json_from(text: str, start: int) -> str | None:
+    opening = text[start]
+    if opening not in "[{":
         return None
+    closing = "}" if opening == "{" else "]"
+    depth = 0
+    in_string = False
+    escaped = False
+    for index in range(start, len(text)):
+        char = text[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == opening:
+            depth += 1
+        elif char == closing:
+            depth -= 1
+            if depth == 0:
+                return text[start : index + 1]
+    return None
+
+
+def parse_json_loose(text: str) -> Any:
+    """Parse JSON even when a model prepends chatter such as ``[router decisions]``.
+
+    It first tries the whole (fence-stripped) answer, then every balanced
+    ``{...}``/``[...]`` candidate in order and returns the first that parses.
+    """
+    if not text:
+        return None
+    cleaned = strip_json_fence(text).strip()
+    candidates = [cleaned]
+    for index, char in enumerate(cleaned):
+        if char not in "[{":
+            continue
+        candidate = _balanced_json_from(cleaned, index)
+        if candidate and candidate not in candidates:
+            candidates.append(candidate)
+    for candidate in candidates:
+        try:
+            return json.loads(candidate)
+        except (TypeError, ValueError):
+            continue
+    return None

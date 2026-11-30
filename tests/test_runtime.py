@@ -362,6 +362,20 @@ class WatchdogTest(RuntimeTest):
         self.assertEqual(rt.store.metric_totals().get("escalations", 0), 1.0)
 
 
+class JsonParsingTest(unittest.TestCase):
+    def test_skips_bracket_chatter_before_the_json_array(self) -> None:
+        from alwayson.util import parse_json_loose
+
+        parsed = parse_json_loose('[router decisions] [ {"event_id": "evt_1", "action": "act"} ]')
+        self.assertEqual(parsed, [{"event_id": "evt_1", "action": "act"}])
+
+    def test_plain_and_fenced_json_still_parse(self) -> None:
+        from alwayson.util import parse_json_loose
+
+        self.assertEqual(parse_json_loose('{"a": 1}'), {"a": 1})
+        self.assertEqual(parse_json_loose('```json\n[{"a": 1}]\n```'), [{"a": 1}])
+
+
 class MockBrainTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

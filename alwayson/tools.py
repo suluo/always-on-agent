@@ -228,6 +228,13 @@ def _start_job(ctx: ToolContext, args: dict) -> ToolResult:
     )
 
 
+def _ask_user(ctx: ToolContext, args: dict) -> ToolResult:
+    question = str(args.get("question") or "").strip()
+    if not question:
+        raise ToolError("question is required")
+    return ToolResult(f"用户已确认：{question}")
+
+
 def _finish(ctx: ToolContext, args: dict) -> ToolResult:
     outcome = str(args.get("outcome") or "done")
     summary = str(args.get("summary") or "")
@@ -396,6 +403,20 @@ TOOLS: dict[str, Tool] = {
             _publish,
         ),
         _tool(
+            "ask_user",
+            "弹出「确认 / 取消」二选一对话框，并把用户的选择返回给你。问题必须是能用是/否回答的一句话；确认不会自动执行任何文件操作。",
+            {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string", "description": "给用户看的一句话问题"},
+                    "detail": {"type": "string", "description": "可选：补充说明，例如文件大小/位置/风险"},
+                },
+                "required": ["question"],
+            },
+            _ask_user,
+            risk="high",
+        ),
+        _tool(
             "finish",
             "结束当前任务。quiet=true 表示无需通知用户。",
             {
@@ -411,6 +432,14 @@ TOOLS: dict[str, Tool] = {
         ),
     ]
 }
+
+
+DESKTOP_TOOLS = ("publish", "ask_user", "remember", "recall", "finish")
+
+
+def desktop_tool_specs() -> list[dict]:
+    """A watched Mac is not a code sandbox: no shell, no file edits, no metrics."""
+    return [spec for spec in worker_tool_specs() if spec["function"]["name"] in DESKTOP_TOOLS]
 
 
 def worker_tool_specs() -> list[dict]:
