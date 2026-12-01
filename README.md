@@ -11,7 +11,7 @@
 
 ![Always-on Agent 系统架构](docs/images/architecture.png)
 
-<sub>系统架构 · [事件流水线](docs/images/pipeline.png) · [可编辑 SVG](docs/images/architecture.svg) · [设计文档](docs/architecture.md#图示)</sub>
+<sub>系统架构 · [事件流水线](docs/images/pipeline.png) · [Runtime 运行架构](docs/images/runtime.png) · [可编辑 SVG](docs/images/architecture.svg) · [设计文档](docs/architecture.md#图示)</sub>
 
 ---
 
@@ -184,6 +184,12 @@ Agent 大部分时间在**休眠**。一个 `Run` 由事件触发：加载会话
 - 当前没有持久化的 `worker_type` 字段，类型由 task 的 `subject/mode/thread` 派生。要支持真正的多种可配置 Worker（不同模型、提示词、工具白名单、沙箱、并发配额），需要再加一层 `WorkerProfile` 注册表。
 - 面板的 **Workers / 执行会话** 区块和 `/workers` 页会显示每个 Session 的派生类型、能力数量/清单、任务、心跳和 run 占用；`/api/workers` 也可直接取 JSON。
 
+### Runtime 运行架构
+
+![Runtime 运行架构](docs/images/runtime.png)
+
+<sub>[打开大图](docs/images/runtime.png) · [可编辑 SVG](docs/images/runtime.svg) · 线程/池/持久状态与回馈路径</sub>
+
 ---
 
 ## 概念 → 代码映射
@@ -304,7 +310,7 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/` | 审批面板（只展示需要人处理的内容） |
+| GET | `/` | 管理后台总览：事件、Worker、审批、任务、Outbox |
 | POST | `/webhook/<source>` | 事件入口，202；按 `id` 去重 |
 | POST | `/api/approvals/<id>` | `approve` / `deny`；表单或 JSON |
 | GET | `/api/status` | 任务、Worker Session、审批、消息、事件计数与指标 |
@@ -314,6 +320,14 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 | GET | `/api/inbox`、`/api/outbox` | 收件箱事件/价值过滤、发件箱摘要/投递状态 |
 | GET | `/workers` | Worker Session 面板：类型、能力、任务、心跳、run 占用 |
 | GET | `/api/workers?status=&limit=` | Worker Session JSON（含派生 profile 与能力） |
+
+管理后台是三个共用同一套响应式暗色控制台的页面：
+
+- `/`：运行总览（统计卡、待审批、Worker、事件、任务、Outbox）
+- `/events`：事件流水，按状态/来源筛选，展开看 payload 与 digest
+- `/workers`：Worker Session、派生 profile、能力与 run pool
+
+桌面端是固定侧栏 + 内容区；移动端自动切换为顶部导航和卡片式审批。总览在页面顶部时自动刷新，滚动后不会打断阅读。
 
 服务默认只绑定 `127.0.0.1`，没有鉴权，**只用于本地 demo**。
 

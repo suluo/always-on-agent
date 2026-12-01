@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 
 from alwayson.db import Database
-from alwayson.server import _worker_profile
 from alwayson.store import Store
+from alwayson.ui import _worker_profile
 
 
 class WorkerViewTest(unittest.TestCase):

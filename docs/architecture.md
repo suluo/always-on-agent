@@ -10,7 +10,11 @@
 
 ![事件流水线](images/pipeline.png)
 
-**图 2 · 事件流水线。** 一次 8 个事件的洪峰：规则丢弃 2、价值丢弃 2、摘要合并 2（1 条 Outbox 摘要）、模型唤醒 2；最终 3 条消息到达用户。两张图都是根据公开架构重绘的独立实现示意，不是原图复制。
+**图 2 · 事件流水线。** 一次 8 个事件的洪峰：规则丢弃 2、价值丢弃 2、摘要合并 2（1 条 Outbox 摘要）、模型唤醒 2；最终 3 条消息到达用户。
+
+![Runtime 运行架构](images/runtime.png)
+
+**图 3 · Runtime 运行架构。** 本机进程内部的 5 个后台循环、Router 单飞、run pool（Router + Worker 共用）、worker 类型、Outbox 投递与 SQLite 持久状态；虚线是审批/摘要/监督回馈。三张图都是根据公开架构与代码重绘的独立实现示意，不是原图复制。
 
 图示为手绘 SVG，源文件在 [`docs/diagrams/generate.py`](diagrams/generate.py) 与 [`docs/images/`](images/)；重新生成：
 
@@ -18,13 +22,14 @@
 python3 docs/diagrams/generate.py
 sips -s format png docs/images/architecture.svg --out docs/images/architecture.png
 sips -s format png docs/images/pipeline.svg --out docs/images/pipeline.png
+sips -s format png docs/images/runtime.svg --out docs/images/runtime.png
 ```
 
 `SVG` 是可编辑源文件；`PNG` 用于 GitHub README 与常规 Markdown 预览。非 macOS 环境可用任意 SVG 渲染器替代 `sips`。
 
 ## 参考架构映射
 
-两张图把两篇公开设计中的概念映射到本实现。这里按能力并排对照，不复制原文图表：
+三张图把两篇公开设计中的概念映射到本实现。这里按能力并排对照，不复制原文图表：
 
 | 关注点 | Anthropic《Building always-on agents》 | DeepSeek Harness《Super-agent》 | 本实现 |
 | --- | --- | --- | --- |

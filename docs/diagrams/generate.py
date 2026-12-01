@@ -6,6 +6,7 @@ The images are hand-drawn SVG (no external renderer at runtime). Regenerate with
     # PNGs are produced with macOS `sips`:
     sips -s format png docs/images/architecture.svg --out docs/images/architecture.png
     sips -s format png docs/images/pipeline.svg --out docs/images/pipeline.png
+    sips -s format png docs/images/runtime.svg --out docs/images/runtime.png
 """
 from __future__ import annotations
 
@@ -396,7 +397,189 @@ def build_pipeline() -> None:
     svg.save(Path(__file__).resolve().parents[1] / "images" / "pipeline.svg")
 
 
+
+
+# ---------------------------------------------------------------------------
+def build_runtime() -> None:
+    svg = SVG(1800, 1220)
+    svg.text(48, 54, "Always-on Agent · Runtime 运行架构", size=31, weight=700)
+    svg.text(49, 84, "一个本机 Runtime 进程 · 5 个后台循环 · Router/Worker 共用 run pool · 所有状态落 SQLite", size=14, fill=MUTED)
+    for label, x, w, tone in [
+        ("single process", 1230, 112, "slate"),
+        ("SQLite WAL", 1352, 100, "blue"),
+        ("at-least-once", 1462, 112, "teal"),
+        ("local-first", 1584, 92, "green"),
+    ]:
+        svg.pill(x, 31, w, 27, label, tone, size=10.5)
+
+    # event sources
+    svg.rect(30, 120, 260, 900, "#FFFFFF", "#E2E8F0", rx=17, sw=1.3)
+    svg.tag(48, 138, "01", "blue")
+    svg.text(92, 156, "事件来源", size=16, weight=700)
+    svg.text(50, 180, "全部转成事件；没有旁路", size=10.5, fill=MUTED)
+    sources = [
+        ("Webhook", ["IM · GitHub · CI · Mail", "POST /webhook/<source>"], "blue"),
+        ("macOS 文件", ["Desktop / Downloads", "新文件 / 元数据"], "teal"),
+        ("系统健康", ["磁盘 · 电量", "冷却窗口"], "teal"),
+        ("Timers", ["follow-up / recurring", "到期 → 事件"], "blue"),
+        ("后台任务", ["job_result", "异步 shell"], "orange"),
+        ("人工审批", ["approve / deny", "结果回到事件流"], "purple"),
+    ]
+    y = 200
+    for title, body, tone in sources:
+        card(svg, 48, y, 220, 85, title, body, tone, title_size=13.2, body_size=11)
+        svg.arrow([(270, y + 42), (292, y + 42)], color="#64748B", width=1.5, head=6)
+        y += 105
+    svg.add('<line x1="296" y1="242" x2="296" y2="725" stroke="#94A3B8" stroke-width="1.8"/>')
+    svg.arrow([(296, 375), (352, 375)], color="#2563EB", width=2, head=8)
+    svg.text(278, 745, "event", size=9.5, fill=FAINT)
+
+    # runtime frame
+    svg.rect(310, 120, 1460, 900, "#FFFFFF", "#CBD5E1", rx=20, sw=1.6)
+    svg.rect(310, 120, 1460, 42, "#F1F5F9", "#E2E8F0", rx=20, sw=0)
+    svg.rect(310, 140, 1460, 22, "#F1F5F9", "#F1F5F9", rx=0, sw=0)
+    svg.text(332, 147, "RUNTIME PROCESS", size=12, weight=700, fill="#475569")
+    svg.text(485, 147, "single process · single writer · daemon threads + thread pools", size=10.5, fill=MUTED)
+    svg.text(1600, 147, "local only", size=10.5, fill=FAINT)
+
+    # control loops
+    loops = [
+        ("Pump · 30ms", ["取 due events → 规则/价值", "去抖 → claim → dispatch"], "teal"),
+        ("Scheduler · 80ms", ["到期 Timer → 事件", "循环计划重排下一次"], "teal"),
+        ("Digest · 15s", ["digested events → 摘要", "按 subject 合并，不调模型"], "teal"),
+        ("Outbox · 80ms", ["pending → 投递 → 重试", "超过上限进死信"], "green"),
+        ("Watchdog · 200ms", ["心跳 / 停滞 / 审批 TTL", "中断 → 重投 → 升级"], "red"),
+    ]
+    x = 335
+    for title, body, tone in loops:
+        card(svg, x, 176, 245, 88, title, body, tone, title_size=12.4, body_size=10.6)
+        x += 275
+    svg.arrow([(457, 264), (457, 330)], color="#0D9488", width=1.8, head=7)
+    svg.text(466, 300, "tick", size=9.5, fill="#0F766E")
+
+    # ingest
+    svg.rect(335, 290, 390, 445, "#F0FDFA", "#99F6E4", rx=14, sw=1.2)
+    svg.text(353, 314, "INGEST / INBOX", size=11.5, weight=700, fill="#0F766E")
+    card(svg, 353, 330, 354, 91, "events · SQLite", [
+        "dedupe_key · status · attempts",
+        "queued → claimed → done / filtered / digested",
+    ], "teal", title_size=13.2, body_size=10.7)
+    card(svg, 353, 440, 354, 84, "规则 + 价值评分", [
+        "规则层零成本；价值分 drop / digest / wake",
+        "needs_decision / 系统事件直达 wake",
+    ], "teal", title_size=13.2, body_size=10.7)
+    card(svg, 353, 545, 354, 84, "去抖 + 批处理", [
+        "0.5s 窗口 · 同 subject/thread 聚合",
+        "只有 wake 才提交 Router",
+    ], "teal", title_size=13.2, body_size=10.7)
+    card(svg, 353, 650, 354, 65, "digest queue", [
+        "低价值 → 摘要队列（不唤醒模型）",
+    ], "slate", title_size=12.2, body_size=10.7)
+    svg.arrow([(530, 421), (530, 440)], color="#0D9488", width=1.7, head=6)
+    svg.arrow([(530, 524), (530, 545)], color="#0D9488", width=1.7, head=6)
+    svg.arrow([(530, 629), (530, 650)], color="#0D9488", width=1.7, head=6)
+    svg.arrow([(707, 587), (735, 587), (735, 372), (770, 372)], color="#EA580C", width=2.2, head=8)
+    svg.pill(712, 455, 58, 22, "wake", "orange", size=9.5)
+
+    # execution
+    svg.rect(750, 290, 690, 445, "#FFF7ED", "#FED7AA", rx=14, sw=1.2)
+    svg.text(768, 314, "EXECUTION / ROUTER + WORKERS", size=11.5, weight=700, fill="#C2410C")
+    card(svg, 768, 330, 654, 86, "Router · single-flight", [
+        "批处理决策：act / attach / speculate / ignore；拥有全局任务视图",
+        "只创建 Task + Worker Session，不执行工具、不直接回复用户",
+    ], "orange", title_size=13.2, body_size=10.7)
+    svg.arrow([(1095, 416), (1095, 435)], color="#EA580C", width=2, head=7)
+    svg.text(1103, 428, "dispatch", size=9, fill="#C2410C")
+
+    svg.rect(768, 435, 654, 220, "#FFFFFF", "#FDBA74", rx=11, sw=1.1)
+    svg.text(782, 455, "RUN POOL · 4 threads", size=10.5, weight=700, fill="#C2410C")
+    svg.text(920, 455, "Router + Workers share; 1 active Run per session", size=9.3, fill=MUTED)
+    worker_cards = [
+        ("Worker · general", ["14 tools · ReAct", "session log · publish"], 782, 188, "orange"),
+        ("Worker · desktop", ["5 tools · notify/confirm", "no shell / no file write"], 984, 188, "orange"),
+        ("Worker · speculative", ["overlaid tools · high-risk blocked", "proposal only"], 1186, 220, "orange"),
+    ]
+    for title, body, wx, ww, tone in worker_cards:
+        card(svg, wx, 470, ww, 125, title, body, tone, title_size=11.4, body_size=10.1)
+    svg.rect(782, 607, 624, 34, "#FFF7ED", "#FED7AA", rx=7, sw=1)
+    svg.text(796, 628, "tools + sandbox + session_log + memory", size=10, fill="#9A3412", mono=True)
+
+    card(svg, 768, 665, 300, 55, "job pool · 2 threads", [
+        "异步 shell / 后台 ReAct → job_result 事件",
+    ], "slate", title_size=11.2, body_size=9.8)
+    card(svg, 1088, 665, 334, 55, "Deferred Tool Call", [
+        "高风险工具 → 审批卡；会话休眠，不占 Worker",
+    ], "purple", title_size=11.2, body_size=9.8)
+    svg.arrow([(1255, 650), (1255, 665)], color="#9333EA", width=1.6, head=6)
+
+    # delivery
+    svg.rect(1470, 290, 280, 445, "#F0FDF4", "#BBF7D0", rx=14, sw=1.2)
+    svg.text(1488, 314, "DELIVERY / OUTBOX", size=11.5, weight=700, fill="#15803D")
+    card(svg, 1488, 330, 244, 82, "outbox · SQLite", [
+        "priority · dedupe · retry · dead",
+        "approval 10 > question 8 > report 5 > digest 0",
+    ], "green", title_size=12, body_size=9.8)
+    card(svg, 1488, 430, 244, 65, "Dispatcher", [
+        "claim → send → sent / backoff / dead",
+    ], "green", title_size=12, body_size=9.8)
+    card(svg, 1488, 515, 244, 105, "Channels", [
+        "macOS Always-on 弹窗 / 通知",
+        "Dashboard / API / Events / Workers",
+        "Console / JSONL",
+    ], "green", title_size=12, body_size=9.8)
+    card(svg, 1488, 640, 244, 75, "Human · macOS", [
+        "确认 / 取消 → 审批结果",
+        "审批结果再作为事件进入 Inbox",
+    ], "purple", title_size=12, body_size=9.8)
+    svg.arrow([(1610, 412), (1610, 430)], color="#16A34A", width=1.7, head=6)
+    svg.arrow([(1610, 495), (1610, 515)], color="#16A34A", width=1.7, head=6)
+    svg.arrow([(1610, 620), (1610, 640)], color="#16A34A", width=1.7, head=6)
+
+    # publish and digest lanes
+    svg.arrow([(1422, 530), (1455, 530), (1455, 360), (1488, 360)], color="#16A34A", width=2.1, head=8)
+    svg.text(1432, 510, "publish", size=9.2, fill="#15803D")
+    svg.arrow(
+        [(707, 682), (735, 682), (735, 815), (1455, 815), (1455, 455), (1488, 455)],
+        color="#0D9488", width=1.8, dashed=True, head=7,
+    )
+    svg.text(900, 831, "digest → outbox (no model call)", size=9.3, fill="#0F766E")
+
+    # human approval feedback to the approvals source
+    svg.arrow(
+        [(1610, 715), (1610, 840), (320, 840), (320, 742), (270, 742)],
+        color="#9333EA", width=1.8, dashed=True, head=7,
+    )
+    svg.text(602, 856, "approve / deny → event → same session", size=9.3, fill="#7E22CE")
+
+    # watchdog supervision
+    svg.arrow(
+        [(1550, 264), (1550, 277), (1445, 277), (1445, 430), (1422, 430)],
+        color="#DC2626", width=1.6, dashed=True, head=7,
+    )
+    svg.text(1452, 300, "supervise", size=9, fill="#B91C1C")
+
+    # durable state
+    svg.rect(335, 865, 1415, 120, "#F8FAFC", "#CBD5E1", rx=12, sw=1.1)
+    svg.text(353, 894, "DURABLE STATE · SQLite WAL · single writer", size=11.5, weight=700, fill="#475569")
+    svg.text(760, 894, "recovery: claimed → queued · sending → pending · running → interrupted", size=9.3, fill=MUTED)
+    chips = [
+        ("events", 353, 66), ("threads", 427, 70), ("tasks", 505, 60),
+        ("sessions + log", 573, 116), ("runs", 697, 58), ("timers", 763, 66),
+        ("approvals", 837, 82), ("outbox", 927, 66), ("memory", 1001, 70),
+        ("artifacts", 1079, 82), ("jobs", 1169, 56), ("metrics", 1233, 70),
+    ]
+    for label, cx, cw in chips:
+        svg.rect(cx, 910, cw, 25, "#FFFFFF", "#CBD5E1", rx=6, sw=1)
+        svg.text(cx + cw / 2, 927, label, size=9.5, fill="#334155", anchor="middle", mono=True)
+    svg.text(353, 965, "同一个 AOA_HOME 只允许一个 Runtime；Session 日志是持久真相，上下文只是视图。", size=10, fill=MUTED)
+
+    svg.text(48, 1160, "按代码绘制：pump/scheduler/digest/outbox/watchdog 为 daemon threads；run pool 默认 4，job pool 2；外部副作用按 at-least-once 设计。", size=10, fill=FAINT)
+    svg.text(48, 1180, "Backpressure：事件留在 SQLite；同一 Session 同时最多 1 个 Run；Router 单飞；Worker 是逻辑 Session，不是独立进程。", size=10, fill=FAINT)
+    svg.save(Path(__file__).resolve().parents[1] / "images" / "runtime.svg")
+
+
 if __name__ == "__main__":
     build_architecture()
     build_pipeline()
-    print("wrote docs/images/architecture.svg and docs/images/pipeline.svg")
+    build_runtime()
+    print("wrote docs/images/architecture.svg, pipeline.svg and runtime.svg")
