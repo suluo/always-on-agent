@@ -314,7 +314,7 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/` | 管理后台总览：事件、Worker、审批、任务、Outbox |
+| GET | `/` | 运行总览：实时架构图、各模块汇总、历史回放、审批/Worker/Outbox |
 | POST | `/webhook/<source>` | 事件入口，202；按 `id` 去重 |
 | POST | `/api/approvals/<id>` | `approve` / `deny`；表单或 JSON |
 | POST | `/api/inbox/<id>/requeue` \| `/wake` \| `/ignore` | 重评 / 强制唤醒 / 人工忽略 |
@@ -325,6 +325,8 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 | GET | `/inbox` | 事件管理：筛选、重评、强制唤醒、忽略 |
 | GET | `/outbox` | 投递管理 + 待审批交互；死信可重试 |
 | GET | `/runtime` | 运行交互图（内嵌时序图） |
+| GET | `/api/replay/events` | 可回放的历史事件列表 |
+| GET | `/api/replay/events/<id>` | 只读取的模块时间线（sources → inbox → router → worker → outbox → human） |
 | GET | `/api/events?status=&source=&limit=` | 事件 JSON + inbox stats |
 | GET | `/api/inbox`、`/api/outbox?status=&kind=&limit=` | 收件箱事件/价值过滤、发件箱摘要/投递状态 |
 | GET | `/workers` | Worker Session 面板：类型、能力、任务、心跳、run 占用 |
@@ -334,13 +336,15 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 
 管理后台是五个共用同一套响应式暗色控制台的页面：
 
-- `/`：运行总览（顶部实时管线 Event → Inbox → Router → Worker → Outbox → Human，下面是审批、Worker、事件、任务、Outbox）
+- `/`：运行总览（顶部运行架构图 + 各模块汇总；支持历史事件只读回放；下面是审批、Worker、事件、任务、Outbox）
 - `/inbox`（兼容 `/events`）：事件管理，可筛选、重评、强制唤醒或忽略
 - `/outbox`：消息投递、死信重试，以及待审批的直接交互
 - `/workers`：Worker Session、派生 profile、能力与 run pool
 - `/runtime`：运行交互图（直接内嵌在后台）
 
-桌面端是固定侧栏 + 内容区；移动端自动切换为顶部导航和卡片式审批。总览在页面顶部时自动刷新，滚动后不会打断阅读。
+首页运行架构图会把实时活跃模块点亮；`历史回放` 可选择一条事件，按 Play / 上一步 / 下一步逐个点亮 `sources → inbox → router → worker → outbox → human`，只读模拟，**不会重新执行模型或外部动作**。
+
+桌面端是固定侧栏 + 内容区；移动端自动切换为顶部导航和卡片式审批。总览在页面顶部时自动刷新，回放时会暂停自动刷新。
 
 服务默认只绑定 `127.0.0.1`，没有鉴权，**只用于本地 demo**。
 
@@ -476,7 +480,7 @@ AOA_LLM=mock python3 -m alwayson demo all --speed 10
 python3 -m unittest discover -s tests -v
 ```
 
-46 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
+47 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
 
 ---
 

@@ -20,6 +20,7 @@ from .console import Console
 from .demo.world import DemoWorld
 from .metrics import collect
 from .metrics import lines as summary_lines
+from .replay import build_replay, recent_events
 from .runtime import Runtime
 from .ui import (
     _decorate_worker,
@@ -186,6 +187,12 @@ class DashboardServer:
                                 status=status, kind=kind, limit=limit
                             ),
                         })
+                    elif path == "/api/replay/events":
+                        self._json({"events": recent_events(runtime.store, limit=40)})
+                    elif path.startswith("/api/replay/events/"):
+                        event_id = path.rsplit("/", 1)[-1]
+                        replay = build_replay(runtime.store, event_id)
+                        self._json(replay or {"error": "event not found"}, 200 if replay else 404)
                     elif path.startswith("/api/approvals/"):
                         approval_id = path.rsplit("/", 1)[-1]
                         approval = runtime.store.get_approval(approval_id)
