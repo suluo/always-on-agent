@@ -840,6 +840,120 @@ class Store:
         )
         return changed > 0
 
+    def recent_runs(self, limit: int = 50) -> list[dict]:
+        return self.db.q(
+            """SELECT r.*, s.role AS session_role, s.task_id, s.profile_id,
+                      t.title AS task_title, t.mode AS task_mode, t.status AS task_status,
+                      e.text AS trigger_text, e.source AS trigger_source
+               FROM runs r
+               LEFT JOIN sessions s ON s.id=r.session_id
+               LEFT JOIN tasks t ON t.id=s.task_id
+               LEFT JOIN events e ON e.id=r.trigger_event_id
+               ORDER BY r.started_at DESC LIMIT ?""",
+            (max(1, min(200, limit)),),
+        )
+
+    def live_runtime(self) -> dict:
+        """A compact, read-only view of what is running right now."""
+        runs = self.db.q(
+            """SELECT r.*, s.role AS session_role, s.task_id, s.profile_id,
+                      t.title AS task_title, t.status AS task_status,
+                      e.text AS trigger_text, e.source AS trigger_source
+               FROM runs r
+               LEFT JOIN sessions s ON s.id=r.session_id
+               LEFT JOIN tasks t ON t.id=s.task_id
+               LEFT JOIN events e ON e.id=r.trigger_event_id
+               WHERE r.status IN ('running','waiting_approval')
+               ORDER BY r.started_at"""
+        )
+        approvals = self.pending_approvals()
+        approval_by_run = {row.get("run_id"): row for row in approvals if row.get("run_id")}
+        items: list[dict] = []
+        for run in runs:
+            approval = approval_by_run.get(run.get("id"))
+            if run.get("status") == "waiting_approval" or approval:
+                module = "human"
+                label = "HUMAN · 等审批"
+                detail = (
+                    f"{approval.get('tool')} · {approval.get('reason')}"
+                    if approval
+                    else "等待人工确认"
+                )
+            elif run.get("role") == "router":
+                module = "router"
+                label = "ROUTER · 决策中"
+                detail = "single-flight · 批处理"
+            else:
+                module = "worker"
+                label = "WORKER · 执行中"
+                detail = f"{run.get('task_title') or run.get('session_id')}"
+            items.append(
+                {
+                    "kind": "run",
+                    "module": module,
+                    "label": label,
+                    "title": run.get("task_title") or run.get("trigger_text") or run.get("id"),
+                    "detail": detail,
+                    "status": run.get("status"),
+                    "steps": int(run.get("steps") or 0),
+                    "tokens": int(run.get("tokens_in") or 0) + int(run.get("tokens_out") or 0),
+                    "started_at": run.get("started_at"),
+                    "session_id": run.get("session_id"),
+                    "profile_id": run.get("profile_id"),
+                }
+            )
+
+        queued = self.db.q(
+            """SELECT id, source, kind, text, status, created_at, attempts
+               FROM events WHERE status IN ('queued','claimed')
+               ORDER BY created_at LIMIT 8"""
+        )
+        for event in queued[:4]:
+            items.append(
+                {
+                    "kind": "event",
+                    "module": "inbox",
+                    "label": "INBOX · 排队",
+                    "title": event.get("text"),
+                    "detail": f"{event.get('source')} · {event.get('kind')} · attempts={event.get('attempts')}",
+                    "status": event.get("status"),
+                    "steps": 0,
+                    "tokens": 0,
+                    "started_at": event.get("created_at"),
+                    "session_id": None,
+                    "profile_id": None,
+                }
+            )
+
+        pending_messages = int(
+            self.db.scalar("SELECT COUNT(*) FROM outbox WHERE status='pending'")
+        )
+        if pending_messages:
+            items.append(
+                {
+                    "kind": "outbox",
+                    "module": "outbox",
+                    "label": "OUTBOX · 待投递",
+                    "title": f"{pending_messages} 条消息等待 Dispatcher",
+                    "detail": "priority · retry · dedupe",
+                    "status": "pending",
+                    "steps": 0,
+                    "tokens": 0,
+                    "started_at": None,
+                    "session_id": None,
+                    "profile_id": None,
+                }
+            )
+
+        modules = sorted({item["module"] for item in items})
+        return {
+            "items": items,
+            "modules": modules,
+            "queued_events": len(queued),
+            "pending_messages": pending_messages,
+            "pending_approvals": len(approvals),
+        }
+
     def sent_messages_for_task(self, task_id: str, limit: int = 5) -> list[dict]:
         return self.db.q(
             "SELECT * FROM outbox WHERE task_id=? AND status='sent' ORDER BY created_at DESC LIMIT ?",

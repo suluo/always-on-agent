@@ -124,7 +124,7 @@ class DashboardServer:
                         status = query.get("status", [None])[0] or None
                         self._html(render_outbox(runtime.store, settings=settings, status=status))
                     elif path == "/runtime":
-                        self._html(render_runtime(settings))
+                        self._html(render_runtime(runtime, settings=settings))
                     elif path == "/assets/runtime.png" or path == "/assets/runtime-interaction.png":
                         asset = (Path(__file__).resolve().parents[1] / "docs" / "images" / path.rsplit("/", 1)[-1])
                         if asset.exists():
@@ -150,6 +150,15 @@ class DashboardServer:
                                 for worker in runtime.store.worker_sessions(status=status, limit=limit)
                             ],
                         })
+                    elif path == "/api/runs":
+                        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                        try:
+                            limit = max(1, min(200, int(query.get("limit", ["50"])[0])))
+                        except (TypeError, ValueError):
+                            limit = 50
+                        self._json({"runs": runtime.store.recent_runs(limit)})
+                    elif path == "/api/runtime/live":
+                        self._json(runtime.store.live_runtime())
                     elif path == "/api/profiles":
                         self._json({"profiles": available_profiles()})
                     elif path == "/api/status":

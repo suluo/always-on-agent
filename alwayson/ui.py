@@ -17,7 +17,7 @@ from .metrics import collect
 from .profiles import PROFILES, get_profile
 from .runtime import Runtime
 from .tools import DESKTOP_TOOLS, TOOLS
-from .util import clip, parse_iso, uj
+from .util import clip, now_iso, parse_iso, seconds_between, uj
 
 BASE_CSS = """
 :root {
@@ -273,6 +273,16 @@ td .sub.mono { font-family: "SFMono-Regular", Menlo, monospace; }
 .btn.wake { color: var(--amber); border-color: rgba(241, 196, 91, .28); background: rgba(241, 196, 91, .05); }
 .action-note { padding: 9px 14px; color: var(--faint); font-size: 10.5px; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, .012); }
 .action-note b { color: var(--muted); font-weight: 550; }
+.live-list { display: flex; flex-direction: column; }
+.live-item { display: flex; align-items: flex-start; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--line-soft); }
+.live-item:last-child { border-bottom: none; }
+.live-stage { flex: 0 0 auto; padding-top: 2px; }
+.live-main { min-width: 0; flex: 1; }
+.live-title { color: var(--text); font-size: 12px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-detail { color: var(--faint); font-size: 10px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-side { flex: 0 0 auto; text-align: right; color: var(--faint); font-size: 9.5px; white-space: nowrap; }
+.live-side b { display: block; color: var(--muted); font-weight: 600; }
+.run-outcome { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .outbox-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
 .outbox-card { border: 1px solid var(--line); background: var(--panel-2); border-radius: 10px; padding: 12px; }
 .outbox-card.wide { grid-column: 1 / -1; }
@@ -545,10 +555,17 @@ def _empty(title: str, hint: str = "", tone: str = "") -> str:
     )
 
 
-def _section_head(title: str, *, count=None, href: str | None = None, hint: str = "") -> str:
+def _section_head(
+    title: str,
+    *,
+    count=None,
+    href: str | None = None,
+    hint: str = "",
+    link_label: str = "查看全部 →",
+) -> str:
     count_html = f'<span class="count">{_esc(count)}</span>' if count is not None else ""
     hint_html = f'<span class="hint">{_esc(hint)}</span>' if hint else ""
-    link = f'<a class="more" href="{_esc(href)}">查看全部 →</a>' if href else ""
+    link = f'<a class="more" href="{_esc(href)}">{_esc(link_label)}</a>' if href else ""
     return f'<div class="section-head"><h2>{_esc(title)}</h2>{count_html}{hint_html}{link}</div>'
 
 
@@ -566,7 +583,7 @@ def _page_shell(
         ("inbox", "Inbox", "/inbox", "EVENTS"),
         ("outbox", "Outbox", "/outbox", "DELIVERY"),
         ("workers", "Workers", "/workers", "EXECUTION"),
-        ("runtime", "运行图", "/runtime", "DIAGRAM"),
+        ("runtime", "运行 Runtime", "/runtime", "RUNTIME"),
     ]
     nav_parts = []
     for key, label, href, tag in nav_items:
@@ -638,7 +655,7 @@ def _page_shell(
     <div class="content">{body}</div>
     <footer class="footer">
       <span>alwayson · local operations console · 127.0.0.1 only</span>
-      <span><a href="/inbox">Inbox</a> · <a href="/outbox">Outbox</a> · <a href="/workers">Workers</a> · <a href="/runtime">运行图</a> · <a href="/api/metrics">metrics</a></span>
+      <span><a href="/inbox">Inbox</a> · <a href="/outbox">Outbox</a> · <a href="/workers">Workers</a> · <a href="/runtime">Runtime</a> · <a href="/api/metrics">metrics</a></span>
     </footer>
   </main>
 </div>{refresh_script}</body></html>"""
@@ -1117,11 +1134,31 @@ def render_outbox(store, *, settings: Settings | None = None, status: str | None
     )
 
 
-def render_runtime(settings: Settings | None = None) -> str:
+def render_runtime(runtime: Runtime, settings: Settings | None = None) -> str:
+    snapshot = runtime.status()
+    metrics = collect(runtime.store)
+    counts = snapshot["counts"]
+    inbox = snapshot.get("inbox") or {}
+    outbox = snapshot.get("outbox") or {}
+    runtime_info = snapshot.get("runtime") or {}
+    worker_stats = snapshot.get("worker_stats") or {}
+    events = snapshot.get("recent_events") or snapshot["queued_events"]
+    live = runtime.store.live_runtime()
+    flow = _flow_board(
+        counts=counts,
+        sources=snapshot.get("event_sources") or {},
+        inbox=inbox,
+        outbox=outbox,
+        worker_stats=worker_stats,
+        runtime_info=runtime_info,
+        metrics=metrics,
+        approval_count=len(snapshot["approvals"]),
+        events=events,
+    )
     body = (
-        '<section class="section">'
+        '<section class="section" id="runtime-arch">'
         + _section_head(
-            "Always-on runtime 架构",
+            "Always-on Runtime 架构",
             hint="参考 Anthropic 五原语 + DeepSeek Router/Worker 重绘",
         )
         + '<div class="diagram-card"><img src="/assets/runtime.png" '
@@ -1131,33 +1168,27 @@ def render_runtime(settings: Settings | None = None) -> str:
         '<a href="https://claude.com/resources/articles/building-always-on-agents" target="_blank" rel="noreferrer">'
         'Anthropic 原文 ↗</a></div>'
         '</section>'
-        '<div class="steps">'
-        '<div class="step"><b>01 / EVENT</b><span>Webhook、文件、定时器或审批结果进入 Inbox。</span></div>'
-        '<div class="step"><b>02 / INBOX</b><span>规则 + 价值评分 + 去抖；drop / digest / wake。</span></div>'
-        '<div class="step"><b>03 / ROUTER</b><span>批处理决策，创建 Task + Worker Session。</span></div>'
-        '<div class="step"><b>04 / WORKER</b><span>完整任务执行者：上下文、画像记忆、工具/能力、策略循环。</span></div>'
-        '<div class="step"><b>05 / APPROVAL</b><span>高风险工具挂起，审批卡进入 Outbox。</span></div>'
-        '<div class="step"><b>06 / OUTBOX</b><span>优先级、去重、重试，投递到弹窗/面板。</span></div>'
-        '<div class="step"><b>07 / HUMAN</b><span>确认/取消；结果作为新事件恢复会话。</span></div>'
-        '<div class="step"><b>08 / LOOP</b><span>Timer、后台任务、Watchdog 继续把事件送回 Inbox。</span></div>'
-        '</div>'
         '<section class="section">'
-        + _section_head("详细交互时序", hint="event → inbox → run → outbox → human")
-        + '<div class="diagram-card"><img src="/assets/runtime-interaction.png" '
-        'alt="Runtime interaction sequence diagram"></div>'
+        + _section_head(
+            "实时执行",
+            count=len(live.get("items") or []),
+            hint="当前事件走到了哪个模块；页面每 2 秒刷新",
+        )
+        + f'<div class="panel">{_live_panel(live, settings)}</div>'
         '</section>'
-        '<section class="section"><div class="action-note">原图：'
+        + flow
+        + '<section class="section"><div class="action-note">原图：'
         '<a href="/assets/runtime.png">Runtime 架构 PNG</a> · '
-        '<a href="/assets/runtime-interaction.png">交互时序 PNG</a> · '
         '<a href="https://github.com/suluo/always-on-agent/blob/main/docs/architecture.md">设计文档</a>'
         '</div></section>'
     )
     return _page_shell(
-        title="运行架构图",
-        subtitle="先看整体三块：触发、执行、交付；再看一次事件的具体时序",
+        title="Runtime",
+        subtitle="整个运行架构、实时模块进度，以及历史事件只读回放",
         active="runtime",
         body=body,
         settings=settings,
+        refresh=2,
     )
 
 
@@ -1168,6 +1199,82 @@ def _compact_number(value) -> str:
     if number >= 1000:
         return f"{number / 1000:.1f}k"
     return str(number)
+
+
+def _duration(start: str | None, end: str | None = None) -> str:
+    if not start:
+        return "-"
+    try:
+        seconds = seconds_between(start, end or now_iso())
+    except Exception:
+        return "-"
+    if seconds < 60:
+        return f"{seconds:.1f}s"
+    return f"{seconds / 60:.1f}m"
+
+
+def _run_table(runs: list[dict]) -> str:
+    rows = []
+    for run in runs[:24]:
+        profile = get_profile(run.get("profile_id"))
+        role = run.get("session_role") or run.get("role") or "-"
+        task = run.get("task_title") or run.get("trigger_text") or "（无任务/触发信息）"
+        outcome = run.get("outcome") or run.get("error") or ""
+        rows.append(
+            f"""<tr>
+              <td><span class="small">{_local_time(run.get('started_at'))}</span>
+                <span class="sub">{_duration(run.get('started_at'), run.get('ended_at'))}</span></td>
+              <td>{_status_chip(run.get('status'))}</td>
+              <td><span class="small">{_esc(role)}</span>
+                <span class="sub">{_esc(profile.label)} · {_esc(profile.name)}</span></td>
+              <td><span class="text">{_esc(clip(task, 110))}</span>
+                <span class="sub">{_esc(run.get('trigger_source') or '-')} · {_esc(run.get('session_id') or '-')}</span></td>
+              <td><span class="small">{int(run.get('steps') or 0)} steps<br>
+                {int(run.get('tokens_in') or 0) + int(run.get('tokens_out') or 0)} tokens</span></td>
+              <td><span class="run-outcome text">{_esc(clip(outcome, 120))}</span></td>
+            </tr>"""
+        )
+    return _table(
+        ["开始 / 耗时", "状态", "角色 / Profile", "任务 / 触发", "步骤", "结果"],
+        rows,
+        empty=_empty("还没有运行记录", "Router/Worker 的每次 Run 都会出现在这里。"),
+    )
+
+
+def _live_panel(live: dict, settings: Settings | None = None) -> str:
+    items = live.get("items") or []
+    if not items:
+        return _empty(
+            "当前没有正在运行的事件",
+            f"Inbox 队列 {live.get('queued_events', 0)} · Outbox 待投递 {live.get('pending_messages', 0)} · 待审批 {live.get('pending_approvals', 0)}",
+            "ok",
+        )
+    rows = []
+    for item in items:
+        module = item.get("module") or "-"
+        label = item.get("label") or module
+        tone = {"human": "warn", "router": "run", "worker": "run", "inbox": "warn", "outbox": "ok"}.get(module, "muted")
+        step = ""
+        if module == "worker":
+            max_steps = settings.max_steps if settings else 14
+            step = f"step {int(item.get('steps') or 0)} / {max_steps}"
+        elif module == "router":
+            step = "single-flight"
+        elif module == "human":
+            step = "waiting approval"
+        elif module == "inbox":
+            step = "queued"
+        elif module == "outbox":
+            step = "dispatcher"
+        rows.append(
+            f"""<div class="live-item">
+              <div class="live-stage"><span class="chip {tone}"><i></i>{_esc(label)}</span></div>
+              <div class="live-main"><div class="live-title">{_esc(clip(item.get('title') or '-', 150))}</div>
+                <div class="live-detail">{_esc(clip(item.get('detail') or '', 180))}</div></div>
+              <div class="live-side"><b>{_esc(step)}</b>{_local_time(item.get('started_at'))}</div>
+            </div>"""
+        )
+    return '<div class="live-list">' + "".join(rows) + "</div>"
 
 
 def _flow_board(
@@ -1439,7 +1546,7 @@ def _flow_board(
         + '</div></div>'
         '<div class="flow-loop"><span class="loop-mark">↩</span>'
         '<span>Human 的确认 / 拒绝 / 新指令回到 Inbox，恢复原 Worker Session</span>'
-        '<a class="loop-link" href="/runtime">完整架构图 →</a></div>'
+        '<a class="loop-link" href="#runtime-arch">架构图 ↑</a></div>'
         '<div class="runtime-state"><b>SQLite WAL</b><span>single writer · restart recovery</span>'
         '<code>events</code><code>sessions</code><code>runs</code><code>approvals</code>'
         '<code>outbox</code><code>memory</code><code>artifacts</code>'
@@ -1466,30 +1573,30 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
     metrics = collect(runtime.store)
     counts = snapshot["counts"]
     approvals = snapshot["approvals"]
-    tasks = snapshot["tasks"]
-    messages = snapshot["messages"]
-    events = snapshot.get("recent_events") or snapshot["queued_events"]
     inbox = snapshot.get("inbox") or {}
     outbox = snapshot.get("outbox") or {}
     runtime_info = snapshot.get("runtime") or {}
     worker_stats = snapshot.get("worker_stats") or {}
-    workers = snapshot.get("workers") or []
-    busy = set(runtime_info.get("busy_sessions") or [])
-    sources = snapshot.get("event_sources") or {}
+    runs = runtime.store.recent_runs(30)
     active = int(runtime_info.get("active_workers") or 0)
     pool_size = int(runtime_info.get("pool_size") or 0)
     pending_approvals = len(approvals)
-
-    flow = _flow_board(
-        counts=counts,
-        sources=sources,
-        inbox=inbox,
-        outbox=outbox,
-        worker_stats=worker_stats,
-        runtime_info=runtime_info,
-        metrics=metrics,
-        approval_count=pending_approvals,
-        events=events,
+    source_count = len(snapshot.get("event_sources") or {})
+    queue_hint = f"过滤 {inbox.get('filtered', 0)} · 摘要 {inbox.get('digested', 0)}"
+    worker_hint = (
+        f"{worker_stats.get('total', 0)} 个会话 · "
+        f"{worker_stats.get('waiting_approval', 0)} 等审批"
+    )
+    outbox_hint = f"已发送 {outbox.get('sent', 0)} · 死信 {outbox.get('dead', 0)}"
+    run_hint = f"步数 {metrics['steps']} · tokens≈{metrics['tokens']}"
+    stats = (
+        f'<div class="stat-grid">'
+        f'{_stat("收到事件", counts["events"], f"{source_count} 个来源", "blue")}'
+        f'{_stat("待处理", inbox.get("queued", counts["queued"]), queue_hint, "amber")}'
+        f'{_stat("Worker 占用", f"{active}/{pool_size}", worker_hint, "green")}'
+        f'{_stat("待审批", counts["pending_approvals"], "高风险操作暂停", "purple")}'
+        f'{_stat("待投递", outbox.get("pending", counts["pending_messages"]), outbox_hint, "cyan")}'
+        f'{_stat("累计运行", metrics["runs"], run_hint, "muted")}</div>'
     )
     strip = (
         f'<div class="strip"><span class="dot"></span><span>Runtime online</span>'
@@ -1497,7 +1604,7 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
         f'<span class="sep"></span><span>run pool <b>{active}/{pool_size}</b></span>'
         f'<span class="sep"></span><span>Inbox <b>{inbox.get("queued", 0)}</b> queued</span>'
         f'<span class="sep"></span><span>Outbox <b>{outbox.get("pending", 0)}</b> pending</span>'
-        f'<span class="end">自动刷新 3s</span></div>'
+        f'<a class="loop-link" style="margin-left:auto" href="/runtime">实时 Runtime →</a></div>'
     )
     notice = ""
     if pending_approvals:
@@ -1511,41 +1618,15 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
         f'{_section_head("需要你处理", count=len(approvals), hint="高风险操作不会自动执行")}'
         f'<div class="panel">{_approval_table(approvals)}</div></section>'
     )
-    worker_section = (
+    run_section = (
         f'<section class="section">'
-        f'{_section_head("Workers / 执行会话", count=worker_stats.get("total", 0), href="/workers", hint=f"run pool {active}/{pool_size}")}'
-        f'<div class="panel">{_worker_table(workers, busy, limit=8, compact=True)}</div></section>'
+        f'{_section_head("运行历史", count=len(runs), href="/runtime", hint="Router / Worker 的每次 Run", link_label="实时 Runtime →")}'
+        f'<div class="panel">{_run_table(runs)}</div></section>'
     )
-    events_section = (
-        f'<section class="section">'
-        f'{_section_head("收到的事件 / Inbox", count=counts["events"], href="/inbox", hint="价值过滤后的真实去向")}'
-        f'<div class="panel">{_event_table(events[:10], compact=True)}</div></section>'
-    )
-    tasks_section = (
-        f'<section class="section">'
-        f'{_section_head("任务", count=len(tasks), hint="最近的任务与进度")}'
-        f'<div class="panel">{_task_table(tasks)}</div></section>'
-    )
-    outbox_section = (
-        f'<section class="section">'
-        f'{_section_head("发件箱 / Outbox", count=outbox.get("pending", 0), href="/outbox", hint="审批优先 · 摘要合并")}'
-        f'<div class="panel">{_message_panel(messages, outbox)}</div></section>'
-    )
-    body = (
-        flow
-        + strip
-        + notice
-        + approval_section
-        + '<div class="two-col">'
-        + worker_section
-        + outbox_section
-        + "</div>"
-        + events_section
-        + tasks_section
-    )
+    body = stats + strip + notice + approval_section + run_section
     return _page_shell(
         title="运行总览",
-        subtitle="事件、Worker、审批与投递的统一控制面",
+        subtitle="统计与运行历史；实时架构请看 Runtime",
         active="overview",
         body=body,
         settings=settings,

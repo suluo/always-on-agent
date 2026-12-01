@@ -43,6 +43,27 @@ class WorkerViewTest(unittest.TestCase):
         finally:
             tmp.cleanup()
 
+    def test_recent_runs_and_live_runtime_expose_current_state(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            store = Store(Database.open(Path(tmp.name) / "live.sqlite"))
+            task_id = store.create_task(title="live task", goal="stay visible", profile_id="research")
+            session_id = store.create_session(
+                "worker", "im:live", task_id, status="running", profile_id="research"
+            )
+            run_id = store.start_run(session_id, "worker")
+            store.update_run(run_id, steps=2, tokens_in=10, tokens_out=5)
+            store.enqueue_event(source="im", kind="message", text="queued event")
+            runs = store.recent_runs()
+            self.assertEqual(runs[0]["id"], run_id)
+            live = store.live_runtime()
+            self.assertIn("worker", live["modules"])
+            self.assertIn("inbox", live["modules"])
+            self.assertTrue(live["items"])
+            store.db.close()
+        finally:
+            tmp.cleanup()
+
     def test_profiles_show_overlapping_capabilities(self) -> None:
         general = _worker_profile({"task_mode": "normal", "thread_key": "im:x"})
         desktop = _worker_profile(
