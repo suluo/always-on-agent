@@ -292,6 +292,40 @@ td .sub.mono { font-family: "SFMono-Regular", Menlo, monospace; }
 .outbox-card .actions { margin-top: 9px; }
 .diagram-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px; overflow: auto; }
 .diagram-card img { display: block; width: 100%; height: auto; border-radius: 9px; }
+.rt-map { background: linear-gradient(150deg, #121824, #0c1119); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.rt-loops { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; margin-bottom: 13px; }
+.rt-loops .loop-label { color: var(--faint); font-size: 8px; letter-spacing: 1.2px; text-transform: uppercase; margin-right: 3px; }
+.rt-loop { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); border: 1px solid var(--line-soft); border-radius: 999px; padding: 2px 7px; font-size: 8.5px; }
+.rt-loop i { width: 3px; height: 3px; border-radius: 50%; background: var(--teal); opacity: .75; }
+.rt-flow { display: grid; grid-template-columns: minmax(0, 1fr) 38px minmax(0, 1.28fr) 38px minmax(0, 1fr); gap: 0; align-items: stretch; }
+.rt-zone { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 13px; background: rgba(255, 255, 255, .014); min-width: 0; }
+.rt-zone-label { color: var(--faint); font-size: 8.5px; letter-spacing: 1.3px; text-transform: uppercase; margin-bottom: 1px; }
+.rt-zone-label b { color: var(--blue); font-weight: 700; margin-right: 5px; }
+.rt-node { --tone: var(--blue); display: block; position: relative; padding: 13px 14px 12px; border: 1px solid var(--line); border-left: 2px solid var(--tone); border-radius: 10px; background: linear-gradient(145deg, #171f2d, #121822); color: var(--text); text-decoration: none; transition: border-color .18s ease, background .18s ease, box-shadow .18s ease; }
+.rt-tone-blue { --tone: var(--blue); } .rt-tone-teal { --tone: var(--teal); } .rt-tone-orange { --tone: var(--orange); } .rt-tone-green { --tone: var(--green); } .rt-tone-purple { --tone: var(--purple); }
+.rt-node:hover { color: var(--text); border-color: color-mix(in srgb, var(--tone) 55%, var(--line)); }
+.rt-node-top { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 9px; letter-spacing: 1.1px; text-transform: uppercase; }
+.rt-node-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--tone); margin-left: auto; opacity: .45; }
+.rt-value { margin-top: 9px; font-size: 27px; line-height: 1; font-weight: 650; letter-spacing: -.8px; font-variant-numeric: tabular-nums; }
+.rt-label { color: var(--muted); font-size: 10px; margin-top: 2px; }
+.rt-sub { color: var(--muted); font-size: 10px; margin-top: 8px; line-height: 1.5; }
+.rt-node.is-live { border-color: var(--tone); background: linear-gradient(145deg, color-mix(in srgb, var(--tone) 13%, #171f2d), color-mix(in srgb, var(--tone) 5%, #121822)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 35%, transparent), 0 0 24px color-mix(in srgb, var(--tone) 18%, transparent); }
+.rt-node.is-live .rt-node-dot { opacity: 1; box-shadow: 0 0 9px var(--tone); }
+.rt-node.is-replay { border-color: var(--tone); background: linear-gradient(145deg, color-mix(in srgb, var(--tone) 18%, #171f2d), color-mix(in srgb, var(--tone) 7%, #121822)); box-shadow: 0 0 0 2px var(--tone), 0 0 34px color-mix(in srgb, var(--tone) 32%, transparent); animation: rt-pulse 1.2s ease-in-out infinite; }
+.rt-node.is-replay .rt-node-dot { opacity: 1; box-shadow: 0 0 10px var(--tone); }
+@keyframes rt-pulse { 0%,100% { box-shadow: 0 0 0 2px var(--tone), 0 0 24px color-mix(in srgb, var(--tone) 24%, transparent); } 50% { box-shadow: 0 0 0 3px var(--tone), 0 0 38px color-mix(in srgb, var(--tone) 38%, transparent); } }
+.rt-arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--faint); font-size: 16px; }
+.rt-arrow small { font-size: 7.5px; letter-spacing: .3px; color: var(--faint); transform: rotate(-90deg); white-space: nowrap; }
+.rt-down { display: flex; justify-content: center; color: var(--faint); font-size: 14px; line-height: 1; padding: 1px 0; }
+.rt-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.rt-support { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.rt-chip { color: var(--muted); border: 1px solid var(--line-soft); border-radius: 5px; padding: 2px 6px; font-size: 8.5px; }
+.rt-feedback { display: flex; align-items: center; gap: 8px; margin: 4px 4px 0; padding: 7px 9px; color: var(--muted); font-size: 9.5px; border: 1px dashed rgba(196, 155, 255, .28); border-radius: 7px; background: rgba(147, 51, 234, .035); }
+.rt-feedback .loop-mark { color: var(--purple); font-size: 13px; line-height: 1; }
+.rt-feedback a { color: var(--purple); margin-left: auto; white-space: nowrap; }
+.rt-state { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 11px; padding: 7px 9px; color: var(--faint); font-size: 8.5px; border: 1px solid var(--line-soft); border-radius: 7px; background: rgba(255,255,255,.012); }
+.rt-state b { color: var(--muted); font-weight: 600; }
+.rt-state code { color: var(--muted); font-size: 8.5px; background: rgba(255,255,255,.025); border: 1px solid var(--line-soft); border-radius: 4px; padding: 1px 5px; }
 .arch-shell { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px; }
 .arch-stage { position: relative; overflow: hidden; border-radius: 9px; line-height: 0; }
 .arch-stage img { display: block; width: 100%; height: auto; border-radius: 9px; }
@@ -362,11 +396,16 @@ td .sub.mono { font-family: "SFMono-Regular", Menlo, monospace; }
 @media (max-width: 1240px) {
   .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .two-col { grid-template-columns: minmax(0, 1fr); }
+  .rt-flow { grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1.2fr) 26px minmax(0, 1fr); }
   .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .outbox-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 900px) {
   .shell { display: block; }
+  .rt-flow { grid-template-columns: 1fr; gap: 7px; }
+  .rt-arrow { padding: 2px 0; }
+  .rt-arrow small { transform: none; }
+  .rt-support { gap: 3px; }
   .flow { min-width: 0; }
   .flow-stage { flex: 0 0 158px; scroll-snap-align: start; }
   .flow-arrow { flex-basis: 18px; }
@@ -1162,21 +1201,33 @@ def render_outbox(store, *, settings: Settings | None = None, status: str | None
 
 def render_runtime(runtime: Runtime, settings: Settings | None = None) -> str:
     snapshot = runtime.status()
+    metrics = collect(runtime.store)
     events = snapshot.get("recent_events") or snapshot["queued_events"]
     live = runtime.store.live_runtime()
+    arch = _arch_map(
+        live_modules=live.get("modules") or [],
+        counts=snapshot["counts"],
+        inbox=snapshot.get("inbox") or {},
+        outbox=snapshot.get("outbox") or {},
+        worker_stats=snapshot.get("worker_stats") or {},
+        runtime_info=snapshot.get("runtime") or {},
+        metrics=metrics,
+        approval_count=len(snapshot["approvals"]),
+        events=events,
+    )
     body = (
         '<section class="section" id="runtime-arch">'
         + _section_head(
             "Always-on Runtime 架构",
             hint="运行到哪个模块，哪一块就亮起来；下方可回放历史事件",
         )
-        + _arch_view(live.get("modules") or [], events)
+        + arch
         + '<div class="action-note">左侧是“什么唤醒它”，中间是“Run 用什么工作”，右侧是“什么离开 Run”；'
-        '虚线表示人的回答/审批作为新事件回到 Inbox。'
+        '人的回答/审批作为新事件回到 Inbox。'
         '<a href="https://claude.com/resources/articles/building-always-on-agents" target="_blank" rel="noreferrer">'
         'Anthropic 原文 ↗</a></div>'
         '</section>'
-        '<section class="section">'
+        '<section class="section" id="live">'
         + _section_head(
             "实时执行",
             count=len(live.get("items") or []),
@@ -1184,8 +1235,8 @@ def render_runtime(runtime: Runtime, settings: Settings | None = None) -> str:
         )
         + f'<div class="panel">{_live_panel(live, settings)}</div>'
         '</section>'
-        '<section class="section"><div class="action-note">原图：'
-        '<a href="/assets/runtime.png">Runtime 架构 PNG</a> · '
+        '<section class="section"><div class="action-note">'
+        '<a href="/assets/runtime.png">静态架构 PNG</a> · '
         '<a href="https://github.com/suluo/always-on-agent/blob/main/docs/architecture.md">设计文档</a>'
         '</div></section>'
     )
@@ -1199,21 +1250,113 @@ def render_runtime(runtime: Runtime, settings: Settings | None = None) -> str:
     )
 
 
-def _arch_view(live_modules: list[str], events: list[dict]) -> str:
-    hotspots = [
-        ("sources", "3.56%", "15.52%", "21.78%", "16.55%", "blue"),
-        ("inbox", "3.56%", "36.21%", "21.78%", "18.97%", "teal"),
-        ("router", "29.11%", "16.81%", "25.56%", "7.76%", "orange"),
-        ("worker", "30.00%", "30.17%", "38.89%", "23.28%", "orange"),
-        ("outbox", "72.44%", "15.52%", "24.00%", "29.48%", "green"),
-        ("human", "84.44%", "38.79%", "12.00%", "8.62%", "purple"),
-    ]
+def _arch_map(
+    *,
+    live_modules: list[str],
+    counts: dict,
+    inbox: dict,
+    outbox: dict,
+    worker_stats: dict,
+    runtime_info: dict,
+    metrics: dict,
+    approval_count: int,
+    events: list[dict],
+) -> str:
     live = set(live_modules or [])
-    overlays = "".join(
-        f'<span class="arch-hotspot{" is-live" if module in live else ""}" '
-        f'data-module="{module}" style="left:{left};top:{top};width:{width};height:{height};--tone:var(--{tone})"></span>'
-        for module, left, top, width, height, tone in hotspots
+    active = int(runtime_info.get("active_workers") or 0)
+    pool = int(runtime_info.get("pool_size") or 0)
+    queued = int(inbox.get("queued") or 0)
+    pending_out = int(outbox.get("pending") or 0)
+    sent = int(outbox.get("sent") or 0)
+    dead = int(outbox.get("dead") or 0)
+    batches = int(metrics.get("router_batches") or 0)
+    waiting = int(worker_stats.get("waiting_approval") or 0)
+    sessions = int(worker_stats.get("total") or 0)
+
+    def node(
+        module: str,
+        kicker: str,
+        value,
+        label: str,
+        sub: str,
+        tone: str,
+        href: str | None = None,
+        extra: str = "",
+    ) -> str:
+        tag = "a" if href else "div"
+        href_attr = f' href="{_esc(href)}"' if href else ""
+        classes = f"rt-node rt-tone-{tone}" + (" is-live" if module in live else "")
+        return (
+            f'<{tag} class="{classes}" data-module="{module}"{href_attr}>'
+            f'<div class="rt-node-top"><span>{_esc(kicker)}</span><i class="rt-node-dot"></i></div>'
+            f'<div class="rt-value">{_esc(value)}</div><div class="rt-label">{_esc(label)}</div>'
+            f'<div class="rt-sub">{_esc(sub)}</div>{extra}</{tag}>'
+        )
+
+    sources_node = node(
+        "sources", "EVENT SOURCES", counts.get("events", 0), "received",
+        f"{len(events)} recent · webhook · files · timers", "blue", "/inbox",
     )
+    inbox_node = node(
+        "inbox", "INBOX", queued, "queued",
+        f"filtered {inbox.get('filtered', 0)} · digested {inbox.get('digested', 0)}", "teal", "/inbox",
+    )
+    router_node = node(
+        "router", "ROUTER", batches, "batches",
+        "pump + single-flight · act / attach / speculate", "orange",
+    )
+    support = (
+        '<div class="rt-support">'
+        '<span class="rt-chip">context + session</span>'
+        '<span class="rt-chip">memory + profile</span>'
+        '<span class="rt-chip">policy / approval</span>'
+        '<span class="rt-chip">tools + capabilities</span>'
+        '</div>'
+    )
+    worker_node = node(
+        "worker", "WORKER · FULL TASK", f"{active}/{pool}", "running / pool",
+        f"{sessions} sessions · {waiting} waiting · ReAct / plan / workflow", "orange", "/workers", support,
+    )
+    outbox_node = node(
+        "outbox", "OUTBOX", pending_out, "pending",
+        f"sent {sent} · dead {dead} · priority / digest / retry", "green", "/outbox",
+    )
+    human_node = node(
+        "human", "HUMAN", approval_count, "approvals",
+        "approve / deny · answer becomes a new event", "purple", "/outbox",
+    )
+
+    loops = (
+        '<div class="rt-loops"><span class="loop-label">DAEMON LOOPS</span>'
+        '<span class="rt-loop"><i></i>Pump 30ms</span>'
+        '<span class="rt-loop"><i></i>Scheduler 80ms</span>'
+        '<span class="rt-loop"><i></i>Digest 15s</span>'
+        '<span class="rt-loop"><i></i>Outbox 80ms</span>'
+        '<span class="rt-loop"><i></i>Watchdog 200ms</span></div>'
+    )
+    flow = (
+        '<div class="rt-flow">'
+        '<section class="rt-zone"><div class="rt-zone-label"><b>01</b>什么唤醒它</div>'
+        + sources_node + '<div class="rt-down">↓</div>' + inbox_node + '</section>'
+        '<div class="rt-arrow">→<small>wake</small></div>'
+        '<section class="rt-zone"><div class="rt-zone-label"><b>02</b>Run 用什么工作</div>'
+        + router_node + '<div class="rt-down">↓</div>' + worker_node + '</section>'
+        '<div class="rt-arrow">→<small>publish</small></div>'
+        '<section class="rt-zone"><div class="rt-zone-label"><b>03</b>什么离开 Run</div>'
+        + outbox_node + '<div class="rt-down">↓</div>' + human_node + '</section>'
+        '</div>'
+    )
+    state = (
+        '<div class="rt-state"><b>SQLite WAL</b><span>single writer · restart recovery</span>'
+        '<code>events</code><code>sessions</code><code>runs</code><code>approvals</code>'
+        '<code>outbox</code><code>memory</code><code>artifacts</code></div>'
+    )
+    feedback = (
+        '<div class="rt-feedback"><span class="loop-mark">↩</span>'
+        '<span>人的确认 / 拒绝 / 新指令作为事件回到 Inbox，恢复原 Session</span>'
+        '<a href="#live">实时执行 ↓</a></div>'
+    )
+
     options = ['<option value="">LIVE · 实时状态</option>']
     for event in events[:24]:
         label = (
@@ -1230,7 +1373,7 @@ def _arch_view(live_modules: list[str], events: list[dict]) -> str:
 (function () {
   const select = document.getElementById('replay-event');
   if (!select) return;
-  const modules = Array.from(document.querySelectorAll('.arch-hotspot[data-module]'));
+  const modules = Array.from(document.querySelectorAll('.rt-node[data-module]'));
   const status = document.getElementById('replay-status');
   const detail = document.getElementById('replay-detail');
   const progress = document.getElementById('replay-progress');
@@ -1253,7 +1396,7 @@ def _arch_view(live_modules: list[str], events: list[dict]) -> str:
   function restoreLive() {
     clearVisual();
     liveModules.forEach(name => {
-      const el = document.querySelector('.arch-hotspot[data-module="' + name + '"]');
+      const el = document.querySelector('.rt-node[data-module="' + name + '"]');
       if (el) el.classList.add('is-live');
     });
     progress.style.width = '0%';
@@ -1277,7 +1420,7 @@ def _arch_view(live_modules: list[str], events: list[dict]) -> str:
     index = Math.max(0, Math.min(index, steps.length - 1));
     const step = steps[index];
     clearVisual();
-    const el = document.querySelector('.arch-hotspot[data-module="' + step.module + '"]');
+    const el = document.querySelector('.rt-node[data-module="' + step.module + '"]');
     if (el) el.classList.add('is-replay');
     status.textContent = '回放 ' + (index + 1) + ' / ' + steps.length + ' · ' + step.module;
     detail.innerHTML = '<b>' + escapeHtml(step.label || '') + '</b> · ' + escapeHtml(step.detail || '');
@@ -1329,14 +1472,7 @@ def _arch_view(live_modules: list[str], events: list[dict]) -> str:
 </script>
 """
     return (
-        '<div class="arch-shell"><div class="arch-stage" id="runtime-arch-stage">'
-        '<img src="/assets/runtime.png" alt="Always-on runtime architecture">'
-        + overlays
-        + '</div>'
-        '<div class="arch-legend"><span><i class="legend-dot live-dot"></i>实时运行中</span>'
-        '<span><i class="legend-dot replay-dot"></i>历史回放</span>'
-        '<span>模块高亮为实时状态；选择历史事件后按步骤回放</span>'
-        '<a class="loop-link" style="margin-left:auto" href="/assets/runtime.png">打开原图 ↗</a></div>'
+        '<div class="rt-map">' + loops + flow + feedback + state + '</div>'
         '<div class="arch-toolbar"><div class="replay-head"><strong>历史回放</strong>'
         '<span>只读模拟 · 不重新执行</span></div>'
         '<div class="replay-controls"><select id="replay-event" aria-label="选择历史事件">'
@@ -1348,7 +1484,7 @@ def _arch_view(live_modules: list[str], events: list[dict]) -> str:
         '<span class="replay-status" id="replay-status">LIVE · 点击历史事件开始回放</span></div>'
         '<div class="replay-progress"><span id="replay-progress"></span></div>'
         '<div class="replay-detail" id="replay-detail">回放只读，不会重新执行模型或外部动作。</div>'
-        '</div></div>'
+        '</div>'
         + script
     )
 

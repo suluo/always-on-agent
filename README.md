@@ -338,7 +338,7 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 | GET | `/events` | 收到的事件流水：状态/来源筛选、完整内容与 payload、digest 关联 |
 | GET | `/inbox` | 事件管理：筛选、重评、强制唤醒、忽略 |
 | GET | `/outbox` | 投递管理 + 待审批交互；死信可重试 |
-| GET | `/runtime` | Runtime 架构、实时执行进度、模块高亮与历史回放 |
+| GET | `/runtime` | Runtime 深色原生架构板、实时执行进度、模块高亮与历史回放 |
 | GET | `/api/replay/events` | 可回放的历史事件列表 |
 | GET | `/api/replay/events/<id>` | 只读取的模块时间线（sources → inbox → router → worker → outbox → human） |
 | GET | `/api/events?status=&source=&limit=` | 事件 JSON + inbox stats |
@@ -357,9 +357,9 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 - `/inbox`（兼容 `/events`）：事件管理，可筛选、重评、强制唤醒或忽略
 - `/outbox`：消息投递、死信重试，以及待审批的直接交互
 - `/workers`：Worker Session、持久化 profile、能力、策略与 run pool
-- `/runtime`：Runtime 架构、实时执行进度、模块高亮和历史回放
+- `/runtime`：深色原生架构板、实时执行进度、模块高亮和历史回放
 
-Runtime 页会显示整个架构和**当前正在运行的事件/Run 走到哪个模块**；下方可选择历史事件，按 Play / 上一步 / 下一步逐个点亮 `sources → inbox → router → worker → outbox → human`，只读模拟，**不会重新执行模型或外部动作**。总览页不再放回放。
+Runtime 页使用与后台一致的深色原生架构板，显示**当前正在运行的事件/Run 走到哪个模块**；下方可选择历史事件，按 Play / 上一步 / 下一步逐个点亮 `sources → inbox → router → worker → outbox → human`，只读模拟，**不会重新执行模型或外部动作**。总览页不再放回放。
 
 桌面端是固定侧栏 + 内容区；移动端自动切换为顶部导航和卡片式审批。总览每 3 秒、Runtime 每 2 秒刷新；Runtime 进入回放后会暂停自动刷新。
 
