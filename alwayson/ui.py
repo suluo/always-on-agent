@@ -1096,27 +1096,41 @@ def render_outbox(store, *, settings: Settings | None = None, status: str | None
 def render_runtime(settings: Settings | None = None) -> str:
     body = (
         '<section class="section">'
-        + _section_head("运行交互图", hint="event → inbox → run → outbox → human")
-        + '<div class="diagram-card"><img src="/assets/runtime-interaction.png" '
-        'alt="Runtime interaction sequence diagram"></div>'
+        + _section_head(
+            "Always-on runtime 架构",
+            hint="参考 Anthropic 五原语 + DeepSeek Router/Worker 重绘",
+        )
+        + '<div class="diagram-card"><img src="/assets/runtime.png" '
+        'alt="Always-on runtime architecture"></div>'
+        '<div class="action-note">左侧是“什么唤醒它”，中间是“Run 用什么工作”，右侧是“什么离开 Run”；'
+        '虚线表示人的回答/审批作为新事件回到 Inbox。'
+        '<a href="https://claude.com/resources/articles/building-always-on-agents" target="_blank" rel="noreferrer">'
+        'Anthropic 原文 ↗</a></div>'
         '</section>'
         '<div class="steps">'
         '<div class="step"><b>01 / EVENT</b><span>Webhook、文件、定时器或审批结果进入 Inbox。</span></div>'
         '<div class="step"><b>02 / INBOX</b><span>规则 + 价值评分 + 去抖；drop / digest / wake。</span></div>'
         '<div class="step"><b>03 / ROUTER</b><span>批处理决策，创建 Task + Worker Session。</span></div>'
-        '<div class="step"><b>04 / WORKER</b><span>独立 ReAct 循环，工具、沙箱、session log。</span></div>'
+        '<div class="step"><b>04 / WORKER</b><span>完整任务执行者：上下文、画像记忆、工具/能力、策略循环。</span></div>'
         '<div class="step"><b>05 / APPROVAL</b><span>高风险工具挂起，审批卡进入 Outbox。</span></div>'
         '<div class="step"><b>06 / OUTBOX</b><span>优先级、去重、重试，投递到弹窗/面板。</span></div>'
         '<div class="step"><b>07 / HUMAN</b><span>确认/取消；结果作为新事件恢复会话。</span></div>'
         '<div class="step"><b>08 / LOOP</b><span>Timer、后台任务、Watchdog 继续把事件送回 Inbox。</span></div>'
         '</div>'
-        '<section class="section"><div class="action-note">完整架构图：'
-        '<a href="/assets/runtime.png">Runtime 运行架构 PNG</a> · '
-        '<a href="https://github.com/suluo/always-on-agent/blob/main/docs/architecture.md">设计文档</a></div></section>'
+        '<section class="section">'
+        + _section_head("详细交互时序", hint="event → inbox → run → outbox → human")
+        + '<div class="diagram-card"><img src="/assets/runtime-interaction.png" '
+        'alt="Runtime interaction sequence diagram"></div>'
+        '</section>'
+        '<section class="section"><div class="action-note">原图：'
+        '<a href="/assets/runtime.png">Runtime 架构 PNG</a> · '
+        '<a href="/assets/runtime-interaction.png">交互时序 PNG</a> · '
+        '<a href="https://github.com/suluo/always-on-agent/blob/main/docs/architecture.md">设计文档</a>'
+        '</div></section>'
     )
     return _page_shell(
-        title="运行交互图",
-        subtitle="从外部事件到 Worker 执行、Outbox 投递与人工回馈的完整时序",
+        title="运行架构图",
+        subtitle="先看整体三块：触发、执行、交付；再看一次事件的具体时序",
         active="runtime",
         body=body,
         settings=settings,
@@ -1401,7 +1415,7 @@ def _flow_board(
         + '</div></div>'
         '<div class="flow-loop"><span class="loop-mark">↩</span>'
         '<span>Human 的确认 / 拒绝 / 新指令回到 Inbox，恢复原 Worker Session</span>'
-        '<a class="loop-link" href="/runtime">看交互图 →</a></div>'
+        '<a class="loop-link" href="/runtime">完整架构图 →</a></div>'
         '<div class="runtime-state"><b>SQLite WAL</b><span>single writer · restart recovery</span>'
         '<code>events</code><code>sessions</code><code>runs</code><code>approvals</code>'
         '<code>outbox</code><code>memory</code><code>artifacts</code>'

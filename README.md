@@ -188,7 +188,7 @@ Agent 大部分时间在**休眠**。一个 `Run` 由事件触发：加载会话
 
 ![Runtime 运行架构](docs/images/runtime.png)
 
-<sub>[打开大图](docs/images/runtime.png) · [可编辑 SVG](docs/images/runtime.svg) · 线程/池/持久状态与回馈路径</sub>
+<sub>[打开大图](docs/images/runtime.png) · [可编辑 SVG](docs/images/runtime.svg) · 参考 Anthropic 五原语重绘：触发 → Inbox → Router/Worker → Outbox → 人</sub>
 
 ![Runtime 交互图](docs/images/runtime-interaction.png)
 

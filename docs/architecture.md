@@ -14,7 +14,7 @@
 
 ![Runtime 运行架构](images/runtime.png)
 
-**图 3 · Runtime 运行架构。** 本机进程内部的 5 个后台循环、Router 单飞、run pool（Router + Worker 共用）、worker 类型、Outbox 投递与 SQLite 持久状态；虚线是审批/摘要/监督回馈。
+**图 3 · Always-on runtime 架构。** 左区是唤醒源（Event sources、Timers、Handler、Scheduler、Event Inbox），中区是 Router → Worker 以及 Context / Memory / Profile、Policy、Tools & Sandbox / Capabilities，右区是 Outbox → Dispatcher → User。底部是 Run 生命周期与 SQLite 持久状态。结构参考 Anthropic 的五原语，并加入 DeepSeek Router/Worker 与本仓库的 profile/capability。
 
 ![Runtime 交互图](images/runtime-interaction.png)
 
