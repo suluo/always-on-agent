@@ -20,6 +20,7 @@ from .console import Console
 from .demo.world import DemoWorld
 from .metrics import collect
 from .metrics import lines as summary_lines
+from .profiles import available_profiles
 from .replay import build_replay, recent_events
 from .runtime import Runtime
 from .ui import (
@@ -149,6 +150,8 @@ class DashboardServer:
                                 for worker in runtime.store.worker_sessions(status=status, limit=limit)
                             ],
                         })
+                    elif path == "/api/profiles":
+                        self._json({"profiles": available_profiles()})
                     elif path == "/api/status":
                         self._json(runtime.status())
                     elif path == "/api/metrics":
@@ -341,7 +344,7 @@ def submit_demo_feed(runtime: Runtime, console: Console) -> None:
 
 def serve(settings: Settings, console: Console, demo: bool = False) -> None:
     world = DemoWorld(settings, healthy=False, overwrite=demo)
-    runtime = Runtime(settings, console=console, metrics_provider=world.metrics)
+    runtime = Runtime(settings, console=console, metrics_provider=world.metrics, metrics_for=world.metrics_for)
     runtime.start()
     if demo:
         submit_demo_feed(runtime, console)

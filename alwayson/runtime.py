@@ -37,14 +37,15 @@ from .outbox import (
     NotificationGate,
     Outbox,
 )
+from .profiles import PROFILES, get_profile
 from .router import Router
-from .sandbox import Sandbox
 from .store import Store
 from .timers import Scheduler
 from .tools import execute_tool
 from .util import clip, iso, j, now_iso, uj, utcnow
 from .watchdog import Watchdog
 from .worker import TERMINAL_STATUSES, SimulatedCrash, Worker
+from .workspace import WorkspaceManager
 
 SYSTEM_SOURCES = {"timer", "approval", "job", "watchdog"}
 
@@ -60,6 +61,7 @@ class Runtime:
         channel: Channel | None = None,
         llm: LLM | None = None,
         metrics_provider: Callable[[str], str] | None = None,
+        metrics_for: Callable | None = None,
     ) -> None:
         self.settings = settings
         self.console = console or Console(quiet=settings.quiet)
@@ -75,8 +77,14 @@ class Runtime:
                 f"runs={recovered['runs']} sessions={recovered['sessions']}",
             )
         self.llm = llm or build_llm(settings)
-        self.sandbox = Sandbox(settings.workspace)
+        self.workspaces = WorkspaceManager(settings.workspace)
+        self.sandbox = self.workspaces.base_sandbox()
+        self.metrics_for = metrics_for
         self.memory = Memory(self.store, settings)
+        for profile in PROFILES.values():
+            self.memory.seed_profile(
+                profile.name, f"{profile.description} {profile.instructions}"
+            )
         self.recall = ChainOfRecall(self.store)
         self.gate = NotificationGate(self.store, settings)
         self.channel = channel or CompositeChannel(
@@ -113,6 +121,8 @@ class Runtime:
             approvals=self.approvals,
             metrics_provider=metrics_provider,
             background=self._start_job,
+            workspaces=self.workspaces,
+            metrics_for=metrics_for,
         )
         self.router = Router(self.store, settings, self.llm, self.console, self.context, self.memory)
         self.watchdog = Watchdog(
@@ -441,8 +451,15 @@ class Runtime:
         if not job:
             return
         started = time.monotonic()
+        task = self.store.get_task(job.get("task_id") or "") if job.get("task_id") else None
+        profile = get_profile(task.get("profile_id") if task else None)
+        sandbox = (
+            self.workspaces.for_task(task["id"])
+            if task and profile.isolated_workspace
+            else self.sandbox
+        )
         try:
-            result = self.sandbox.shell(command, timeout_s=120.0)
+            result = sandbox.shell(command, timeout_s=120.0)
             status = "done" if result.exit_code == 0 else "failed"
             output = result.output
             exit_code = result.exit_code
@@ -503,7 +520,19 @@ class Runtime:
         task = self.store.get_task(approval["task_id"]) if approval.get("task_id") else None
         if not session or not task:
             raise RuntimeError("session or task missing for approved tool call")
-        context = self.worker.tool_context(task, session, approval.get("run_id"), allow_risky=True)
+        profile = get_profile(task.get("profile_id") or session.get("profile_id"))
+        sandbox = (
+            self.workspaces.for_task(task["id"])
+            if profile.isolated_workspace
+            else self.sandbox
+        )
+        metrics = (
+            self.metrics_for(sandbox.root) if self.metrics_for else self.worker.metrics_provider
+        )
+        context = self.worker.tool_context(
+            task, session, approval.get("run_id"), allow_risky=True,
+            sandbox=sandbox, profile=profile, metrics=metrics,
+        )
         result = execute_tool(context, approval["tool"], uj(approval["args"], {}))
         output, _artifact = self.context.spill(
             session=session, task=task, name=approval["tool"], output=result.output

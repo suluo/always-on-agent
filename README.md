@@ -170,19 +170,29 @@ Agent 大部分时间在**休眠**。一个 `Run` 由事件触发：加载会话
 - **Worker** 每个任务一个隔离会话，在自己的上下文里执行工具、发消息、请求审批。某个 Worker 卡住不会阻塞 Router 或别的 Worker。
 - **Thread 订阅直通**：Worker 接手一个 Thread 后，后续事件直接进入该 Worker，不再经过 Router。demo 的 incident 场景里可以看到 `↪ 直通`，这就是论文中 Router 负载下降的来源。
 
-#### Worker 的类型与能力重叠
+#### Worker Profile、能力与隔离
 
-本实现是“一个 Worker 类 + 按任务派生 profile”，不是独立的 profile 注册表：
+WorkerProfile 现在是持久化的一等对象，`profile_id` 写入 `tasks` 和 `sessions`，Router 创建任务时选择，Worker 执行时加载：
 
-| 派生类型 | 触发条件 | 能力 | 特点 |
-| --- | --- | --- | --- |
-| 通用 `general` | 普通任务 | 14 个工具 | 读写、shell、指标、后台任务、发布、审批 |
-| 桌面 `desktop` | `local-files` / `local-system` / `mac:` 线程 | 5 个工具 | 通用能力的子集；不允许 shell 和文件修改 |
-| 巡查 `speculative` | Router 决定 `speculate` | 14 个工具定义 · 2 个受限 | 与通用重叠；禁止 `apply_prod_config` 和 `schedule_followup`；若是 `mac:` 任务则先取桌面 5 工具再叠加巡查限制 |
+| Profile | 工具 | Capabilities | Strategy | Workspace |
+| --- | --- | --- | --- | --- |
+| `general` | 14 个代码/执行工具 | code · shell · metrics · jobs · memory · delivery | react | 每任务独立 |
+| `desktop` | 5 个通知/确认/记忆工具 | notify · confirm · memory | react | 共享（无 shell/文件写） |
+| `research` | 11 个搜索/读取/交付工具 | deep_search · research · memory · delivery | plan_execute | 每任务独立 |
+| `voice` | 6 个外呼/确认/交付工具 | voice_call · consent · memory · delivery | react | 每任务独立 |
+| `speculative` | 14 个调查工具 | investigate · evidence · memory · proposal | react | 每任务独立 |
 
-- 能力重叠是正常的：桌面 Worker 的能力是通用 Worker 的子集；巡查 Worker 与通用共用大部分工具，只靠策略限制高风险动作。
-- 当前没有持久化的 `worker_type` 字段，类型由 task 的 `subject/mode/thread` 派生。要支持真正的多种可配置 Worker（不同模型、提示词、工具白名单、沙箱、并发配额），需要再加一层 `WorkerProfile` 注册表。
-- 面板的 **Workers / 执行会话** 区块和 `/workers` 页会显示每个 Session 的派生类型、能力数量/清单、任务、心跳和 run 占用；`/api/workers` 也可直接取 JSON。
+关键点：
+
+- **能力可重叠**：profile 是工具白名单 + 能力 + 策略 + 风险策略的组合，不是封闭枚举。
+- **工具白名单强制执行**：即使模型调用了 profile 未启用的工具，Worker 也会拒绝执行，见 [`worker.py`](alwayson/worker.py)。
+- **画像记忆**：`profile:<id>` scope 会在初始化时种入 persona，并注入 system prompt；`remember(scope="profile")` 可以追加。见 [`memory.py`](alwayson/memory.py)。
+- **独立 workspace**：每个编码类任务使用 `workspace/tasks/<task_id>/`，从 seed workspace 复制；两个 Worker 不会改同一批文件。见 [`workspace.py`](alwayson/workspace.py)。
+- **能力 provider**：`deep_search` 和 `voice_call` 是 mock provider，明确标注 mock；`voice_call` 是高风险，必须显式 consent 且走人工审批。见 [`capabilities.py`](alwayson/capabilities.py)。
+- **策略**：`plan_execute` 目前通过 system prompt 引导先计划再执行，仍是共享 ReAct 循环；不是独立的 Plan-Execute 引擎。
+- `/api/profiles` 返回所有 profile，`/api/workers` 返回每个 Session 的持久化 profile、能力、策略和 workspace 隔离标记。
+
+仍未完成的生产项：per-profile 模型路由、Mandate/Assignment 授权层、人类优先 worker slot、子 agent、真实电话/搜索 provider。
 
 ### Runtime 运行架构
 
@@ -264,7 +274,10 @@ always-on-agent/
 │   ├── approvals.py     # Deferred Tool Calls
 │   ├── outbox.py        # 通知策略 + 可靠投递
 │   ├── watchdog.py      # 心跳、停滞、审批超时
-│   ├── tools.py         # 14 个 Worker 工具及风险等级（含 ask_user/生产配置审批边界）
+│   ├── tools.py         # Worker 工具注册表、风险等级与 capability tools
+│   ├── profiles.py      # WorkerProfile：工具白名单/能力/策略/风险
+│   ├── workspace.py     # 每任务 workspace 隔离
+│   ├── capabilities.py  # DeepSearch / VoiceCall provider + mock
 │   ├── sandbox.py       # 目录 jail + shell 策略
 │   ├── llm.py           # Mock + DeepSeek Messages + OpenAI 兼容客户端
 │   ├── connect.py       # 读取本机 DSH 的 provider/model/账号授权
@@ -275,7 +288,7 @@ always-on-agent/
 │   ├── cli.py           # demo / serve / send / approve / status / report
 │   └── demo/
 │       ├── world.py     # 可因果影响指标的模拟仓库
-│       └── scenarios.py # 5 个端到端场景
+│       └── scenarios.py # 6 个端到端场景
 ├── docs/architecture.md # 图示、参考映射、状态机、故障矩阵
 ├── docs/images/         # 架构图 / 流水线图（SVG + PNG）
 ├── docs/diagrams/       # 图示生成脚本
@@ -284,6 +297,7 @@ always-on-agent/
 ├── tests/test_connect.py   # DSH 连接读取 + Messages 协议测试
 ├── tests/test_migration.py # 旧数据库 schema 迁移测试
 ├── tests/test_workers.py   # Worker Session/profile 测试
+├── tests/test_profiles.py  # Profile / persona / workspace 隔离测试
 ├── tests/test_inbox.py     # 价值过滤 + 摘要合并测试
 ├── pyproject.toml
 └── Makefile
@@ -329,8 +343,9 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 | GET | `/api/replay/events/<id>` | 只读取的模块时间线（sources → inbox → router → worker → outbox → human） |
 | GET | `/api/events?status=&source=&limit=` | 事件 JSON + inbox stats |
 | GET | `/api/inbox`、`/api/outbox?status=&kind=&limit=` | 收件箱事件/价值过滤、发件箱摘要/投递状态 |
-| GET | `/workers` | Worker Session 面板：类型、能力、任务、心跳、run 占用 |
-| GET | `/api/workers?status=&limit=` | Worker Session JSON（含派生 profile 与能力） |
+| GET | `/workers` | Worker Session 面板：持久化 profile、能力、策略、任务、心跳、run 占用 |
+| GET | `/api/workers?status=&limit=` | Worker Session JSON（含持久化 profile、能力、策略） |
+| GET | `/api/profiles` | 所有 WorkerProfile、工具白名单、capabilities、strategy |
 
 ![管理后台总览](docs/images/dashboard.png)
 
@@ -339,7 +354,7 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 - `/`：运行总览（顶部运行架构图 + 各模块汇总；支持历史事件只读回放；下面是审批、Worker、事件、任务、Outbox）
 - `/inbox`（兼容 `/events`）：事件管理，可筛选、重评、强制唤醒或忽略
 - `/outbox`：消息投递、死信重试，以及待审批的直接交互
-- `/workers`：Worker Session、派生 profile、能力与 run pool
+- `/workers`：Worker Session、持久化 profile、能力、策略与 run pool
 - `/runtime`：运行交互图（直接内嵌在后台）
 
 首页运行架构图会把实时活跃模块点亮；`历史回放` 可选择一条事件，按 Play / 上一步 / 下一步逐个点亮 `sources → inbox → router → worker → outbox → human`，只读模拟，**不会重新执行模型或外部动作**。
@@ -480,7 +495,7 @@ AOA_LLM=mock python3 -m alwayson demo all --speed 10
 python3 -m unittest discover -s tests -v
 ```
 
-47 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
+51 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化、WorkerProfile/persona/workspace 隔离、capability mock，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
 
 ---
 

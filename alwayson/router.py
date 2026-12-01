@@ -21,6 +21,7 @@ from .console import Console
 from .context import SessionContext
 from .llm import LLM
 from .memory import Memory
+from .profiles import choose_profile
 from .prompts import ROUTER_SYSTEM, router_user_prompt
 from .store import ACTIVE_TASK_STATUSES, Store
 from .util import clip, parse_json_loose, uj
@@ -205,20 +206,27 @@ class Router:
             )
         title = str(decision.get("title") or f"处理：{clip(event.get('text'), 30)}")
         goal = str(decision.get("assignment") or event.get("text") or "")
+        profile = choose_profile(event, speculative=speculative)
         task_id = self.store.create_task(
             title=title,
             goal=goal,
             thread_key=thread_key,
             subject=event.get("subject"),
             mode="speculative" if speculative else "normal",
+            profile_id=profile.name,
             status="active",
         )
-        session_id = self.store.create_session("worker", thread_key, task_id, status="idle")
+        session_id = self.store.create_session(
+            "worker", thread_key, task_id, status="idle", profile_id=profile.name
+        )
         self.store.update_task(task_id, owner_session=session_id)
         self.store.bind_thread(thread_key, session_id, task_id, subject=event.get("subject"))
         assignment = (
             f"[任务] {title}\n"
             f"[模式] {'主动巡查（只调查与建议，不修改生产）' if speculative else '常规任务'}\n"
+            f"[Worker profile] {profile.name} · {profile.label}\n"
+            f"[Strategy] {profile.strategy}\n"
+            f"[Capabilities] {', '.join(profile.capabilities)}\n"
             f"[主题] {event.get('subject') or '-'}\n"
             f"[目标] {goal}\n"
             f"[触发] {event.get('source')}/{thread_key}: {event.get('text')}"
@@ -229,7 +237,8 @@ class Router:
         self.store.metric("tasks_created", tags={"mode": "speculative" if speculative else "normal"})
         self.console.log(
             "ROUTER",
-            f"{'speculate' if speculative else 'act'}「{clip(title, 40)}」→ 任务 {task_id} / 会话 {session_id}",
+            f"{'speculate' if speculative else 'act'}「{clip(title, 40)}」→ 任务 {task_id} / 会话 {session_id}"
+            f" / profile {profile.name}",
             detail=f"理由：{decision.get('reason')}",
         )
         return self.store.get_task(task_id)  # type: ignore[return-value]

@@ -49,6 +49,10 @@ class MigrationTest(unittest.TestCase):
             db = Database.open(path)
             columns = {row["name"] for row in db.q("PRAGMA table_info(events)")}
             self.assertTrue({"value_score", "value_reason", "triaged_at", "digest_id"} <= columns)
+            task_columns = {row["name"] for row in db.q("PRAGMA table_info(tasks)")}
+            session_columns = {row["name"] for row in db.q("PRAGMA table_info(sessions)")}
+            self.assertIn("profile_id", task_columns)
+            self.assertIn("profile_id", session_columns)
             index = db.q1(
                 "SELECT name FROM sqlite_master WHERE type='index' AND name='idx_events_digest'"
             )

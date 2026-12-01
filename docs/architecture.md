@@ -67,7 +67,10 @@ sips -s format png docs/images/runtime-interaction.svg --out docs/images/runtime
 | `Inbox` | `inbox.py` | 第二级价值评分：drop/digest/wake；事件价值分与 triage 状态 | 创建任务 |
 | `DigestService` | `digest.py` | 低价值事件按 subject 合并为一条 Outbox 摘要 | 调用模型 |
 | `Router` | `router.py` | 批处理、语义过滤、`act/attach/ignore/speculate`、创建 Task/Session、Thread 订阅 | 执行工具、直接回复 |
-| `Worker` | `worker.py` | 单任务 ReAct Run；上下文构建；工具调用；审批挂起；完成/阻塞 | 创建其他任务 |
+| `Worker` | `worker.py` | 单任务完整执行；加载 profile；工具白名单；上下文/画像；审批挂起；完成/阻塞 | 创建其他任务 |
+| `WorkerProfile` | `profiles.py` | profile 注册表；工具白名单、capabilities、strategy、风险策略、workspace 隔离 | 执行工具 |
+| `WorkspaceManager` | `workspace.py` | 每任务目录；从 seed workspace 复制；冲突隔离 | 业务判断 |
+| `Capabilities` | `capabilities.py` | DeepSearch / VoiceCall provider 接口与 mock；真实 provider 需外部凭据 | 工具编排 |
 | `SessionContext` | `context.py` | 日志 → 模型消息；压缩；artifact 溢出；悬空 tool_call 修复 | 业务状态 |
 | `Memory` / `ChainOfRecall` | `memory.py` | 四类长期记忆；Inline & Spill；引用链检索 | 向量检索 |
 | `Scheduler` | `timers.py` | 一次性 follow-up 与循环 schedule → 事件 | 决定该做什么 |
@@ -75,7 +78,7 @@ sips -s format png docs/images/runtime-interaction.svg --out docs/images/runtime
 | `NotificationGate` / `Outbox` | `outbox.py` | 通知预算、去重、低置信度抑制；投递重试 | 生成消息内容 |
 | `Watchdog` | `watchdog.py` | 心跳超时、停滞任务、审批超时；调用 Runtime 的恢复/升级回调 | 执行恢复本身 |
 | `Sandbox` | `sandbox.py` | 目录 jail；文件读写；正则搜索；shell 超时/黑名单 | 容器隔离 |
-| `DashboardServer` | `server.py` | webhook、审批面板、`/inbox` 事件管理、`/outbox` 投递与交互、`/workers`、`/runtime`、运行架构回放 API | 业务逻辑 |
+| `DashboardServer` | `server.py` | webhook、审批面板、`/inbox`、`/outbox`、`/workers`、`/runtime`、profiles/replay API | 业务逻辑 |
 | `MockLLM` / `DeepSeekMessagesLLM` / `OpenAICompatLLM` | `llm.py` | 同一 `chat()` 接口下的离线策略 / DeepSeek Messages / OpenAI 兼容端点 | 工具执行 |
 | `DesktopChannel` / `LocalEventWatcher` / `watch` | `desktop.py`, `watch.py` | Always-on 品牌弹窗/摘要通知；新文件与磁盘/电量事件；备用面板 | 读取文件内容、自动处置 |
 | `connect` | `connect.py` | 读取本机 DSH profile 的 provider/model 与账号 grant，生成 0600 的 `.env` | 调用模型 |
@@ -88,8 +91,8 @@ sips -s format png docs/images/runtime-interaction.svg --out docs/images/runtime
 | --- | --- | --- |
 | `events` | `dedupe_key UNIQUE`, `status`, `value_score`, `value_reason`, `triaged_at`, `digest_id`, `session_id`, `thread_key`, `subject`, `attempts`, `available_at` | 持久 Event Inbox；`status ∈ queued/claimed/done/failed/dead/filtered/ignored/digested` |
 | `threads` | `key`, `subscribed_session`, `task_id`, `subject` | Thread 与 Worker 的订阅关系（直通） |
-| `tasks` | `mode(normal/speculative)`, `status`, `owner_session`, `progress`, `result` | 工作项；`status ∈ open/active/waiting_approval/blocked/done/silent/proposed/failed` |
-| `sessions` | `role(router/worker)`, `status`, `summary`, `compacted_until`, `last_heartbeat` | 持久会话状态；`status ∈ idle/running/waiting_approval` |
+| `tasks` | `mode(normal/speculative)`, `profile_id`, `status`, `owner_session`, `progress`, `result` | 工作项；profile 在创建时固定；`status ∈ open/active/waiting_approval/blocked/done/silent/proposed/failed` |
+| `sessions` | `role(router/worker)`, `profile_id`, `status`, `summary`, `compacted_until`, `last_heartbeat` | 持久会话状态；`status ∈ idle/running/waiting_approval` |
 | `session_log` | `(session_id, seq)` 主键, `role`, `kind`, `content` JSON | append-only 事件日志；`kind ∈ message/tool_call/tool_result/notice/summary` |
 | `runs` | `session_id`, `trigger_event_id`, `status`, `steps`, `tokens_*` | 一次唤醒 |
 | `timers` | `kind(followup/schedule)`, `fire_at`, `interval_s`, `session_id`, `prompt` | 未来计划 |
@@ -192,21 +195,26 @@ def worker_run(session_id, events):
 - **SQLite 单写者**：`Database.tx()` 使用 `BEGIN IMMEDIATE` + 进程内锁；WAL 允许读并发。
 - **停止**：`Runtime.stop()` 设置 stop event、join 后台线程、`shutdown(wait=True)`、关闭数据库。
 
-### Worker 类型与共享能力
+### Worker Profile 与隔离
 
-当前只有一个 `Worker` 类，类型是在展示/调度层按 Task 派生的：
+Worker 仍是完整任务执行者；profile 是能力/策略组合，不是封闭类型：
 
-| Profile | 派生条件 | 工具集合 | 与通用重叠 |
+| Profile | 工具 | Strategy | Workspace |
 | --- | --- | --- | --- |
-| `general` | 普通任务 | 全部 14 个工具 | 基准 |
-| `desktop` | `local-files` / `local-system` / `mac:` 线程 | `DESKTOP_TOOLS` 的 5 个工具 | 是，完全子集 |
-| `speculative` | Task `mode=speculative` | 普通线程：与 general 相同的工具定义；`mac:` 线程：桌面 5 工具 | 是，`apply_prod_config` / `schedule_followup` 被策略拦截（桌面任务只涉及后者） |
+| `general` | 14 个代码/执行工具 | react | 每任务独立 |
+| `desktop` | 5 个通知/确认/记忆工具 | react | 共享（无 shell/文件写） |
+| `research` | deep_search + 读取/交付工具 | plan_execute（prompt 级） | 每任务独立 |
+| `voice` | voice_call + 确认/交付工具 | react | 每任务独立 |
+| `speculative` | 调查工具，风险策略 observe_only | react | 每任务独立 |
 
-- 能力重叠不代表可以随意并发：所有 Worker 共享同一个 Sandbox/workspace 和 SQLite；同一文件/命令的并发副作用仍需幂等或外部锁。
-- 每个 Session 独立保存 task、session log、thread 订阅、runs/steps/tokens 与 heartbeat；`/api/workers` 把这些信息连同派生 profile 返回。
-- 真正的多类型 Worker 需要 `WorkerProfile`（模型、提示词、工具白名单、风险策略、环境、并发配额）和 Router 的能力匹配/回退；当前没有持久化 `worker_type` 字段，这是 demo 的简化。
+- Router 根据 event 的 `subject/kind/thread/text` 选择 profile；`profile_id` 持久化在 Task/Session，Worker 执行时加载。
+- 工具白名单在 Worker 循环中强制检查；profile 未启用的工具即使被模型调用也不会执行。
+- `profile:<id>` 是独立的 persona/画像记忆 scope，Run 开始时注入上下文；`remember(scope="profile")` 可更新。
+- `WorkspaceManager` 在任务第一次执行时复制 seed workspace 到 `workspace/tasks/<task_id>/`；general/research/voice/speculative 隔离，desktop 不需要文件写。
+- `deep_search` / `voice_call` 是 provider 接口 + mock 实现；voice_call 是 high risk、要求 consent、走审批。真实 provider 不在 demo 内。
+- 仍是简化：per-profile 模型路由、Mandate/Assignment、人类优先 slot、subagent、真实电话/搜索后端未实现。
 
-## 6. 故障矩阵
+## 6. 故障矩阵## 6. 故障矩阵
 
 | 故障 | 检测 | 处理 | 残留风险 |
 | --- | --- | --- | --- |
@@ -264,7 +272,7 @@ def worker_run(session_id, events):
 
 ## 11. 测试策略
 
-47 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
+51 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
 
 - 单元：规则过滤、Inbox 价值评分、摘要合并、Outbox 重试、通知策略、压缩、悬空调用修复、Recall、Watchdog、DSH 凭据解析、Messages 协议转换、本机文件监控、桌面确认弹窗。
 - 集成：真实 Runtime + 沙箱，走完告警 → 审批 → 发布 → 定时复查 → 沉默；审批拒绝；崩溃恢复。

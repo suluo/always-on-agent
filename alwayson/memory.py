@@ -30,13 +30,34 @@ class Memory:
     def remember(self, key: str, value: str) -> None:
         self.store.memory_set("note", key, value)
 
+    def seed_profile(self, profile_id: str, persona: str) -> None:
+        scope = f"profile:{profile_id}"
+        if self.store.memory_get(scope, "persona") is None:
+            self.store.memory_set(scope, "persona", persona, pinned=True)
+
+    def profile_context(self, profile_id: str | None) -> list[dict]:
+        if not profile_id:
+            return []
+        return self.store.memory_list(f"profile:{profile_id}")
+
     def record_sent(self, task_id: str, text: str) -> None:
         self.store.memory_set("sent", task_id, clip(text, 240), pinned=False)
 
     # -------------------------------------------------------------- read paths
-    def inline_context(self, task: dict | None = None, session: dict | None = None) -> str:
+    def inline_context(
+        self,
+        task: dict | None = None,
+        session: dict | None = None,
+        profile_id: str | None = None,
+    ) -> str:
         """The small, high-value block loaded at the start of every Run."""
         parts: list[str] = []
+        profile_rows = self.profile_context(profile_id)
+        if profile_rows:
+            parts.append(f"#### Worker 画像（{profile_id}）")
+            for row in profile_rows[:8]:
+                parts.append(f"- {row['key']}: {clip(row['value'], 240)}")
+
         instructions = self.store.memory_list("instruction")
         if instructions:
             parts.append("#### 用户长期指令")

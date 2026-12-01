@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from .capabilities import DEEP_SEARCH, VOICE_CALL
 from .config import Settings
 from .console import Console
 from .memory import Memory
@@ -52,6 +53,7 @@ class ToolContext:
     recall: Callable[[str], str] | None = None
     background: Callable[[str, str], str] | None = None
     allow_risky: bool = False
+    profile_id: str | None = None
 
 
 @dataclass
@@ -128,17 +130,63 @@ def _apply_prod_config(ctx: ToolContext, args: dict) -> ToolResult:
     return ToolResult(f"已发布到生产：{path}（{len(content)} bytes）\n{content}")
 
 
+def _deep_search(ctx: ToolContext, args: dict) -> ToolResult:
+    query = str(args.get("query") or "").strip()
+    if not query:
+        raise ToolError("query is required")
+    try:
+        limit = int(args.get("limit") or 5)
+    except (TypeError, ValueError):
+        limit = 5
+    hits = DEEP_SEARCH.search(query, limit=max(1, min(5, limit)))
+    lines = [f"deep search provider={DEEP_SEARCH.name} (mock; not live web data)", f"query: {query}"]
+    for index, hit in enumerate(hits, 1):
+        lines.append(f"{index}. {hit.title} · {hit.url}\n   {hit.snippet}")
+    body = "\n".join(lines)
+    artifact = ctx.store.save_artifact(
+        kind="research",
+        title=f"deep search: {clip(query, 80)}",
+        body=body,
+        thread_key=ctx.task.get("thread_key"),
+        task_id=ctx.task.get("id"),
+        session_id=ctx.session.get("id"),
+    )
+    return ToolResult(f"{body}\n\nartifact={artifact}")
+
+
+def _voice_call(ctx: ToolContext, args: dict) -> ToolResult:
+    to = str(args.get("to") or "").strip()
+    objective = str(args.get("objective") or "").strip()
+    consent = bool(args.get("consent"))
+    if not consent:
+        raise ToolError("explicit consent is required before placing a call")
+    try:
+        transcript = VOICE_CALL.call(
+            to=to,
+            objective=objective,
+            allow_recording=bool(args.get("allow_recording")),
+        )
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    return ToolResult(transcript)
+
+
 def _remember(ctx: ToolContext, args: dict) -> ToolResult:
     key = str(args.get("key") or "").strip()
     value = str(args.get("value") or "").strip()
     if not key or not value:
         raise ToolError("key and value are required")
-    long_term = bool(args.get("long_term"))
-    if long_term:
+    scope = str(args.get("scope") or "note").lower()
+    if scope == "profile" and ctx.profile_id:
+        ctx.store.memory_set(f"profile:{ctx.profile_id}", key, value, pinned=False)
+        label = f"profile:{ctx.profile_id}"
+    elif scope == "instruction" or args.get("long_term"):
         ctx.store.memory_set("instruction", key, value, pinned=True)
+        label = "长期指令"
     else:
         ctx.memory.remember(key, value)
-    return ToolResult(f"已写入记忆 {key}（{'长期指令' if long_term else '笔记'}，{len(value)} 字符）")
+        label = "笔记"
+    return ToolResult(f"已写入记忆 {key}（{label}，{len(value)} 字符）")
 
 
 def _recall(ctx: ToolContext, args: dict) -> ToolResult:
@@ -337,6 +385,7 @@ TOOLS: dict[str, Tool] = {
                     "key": {"type": "string"},
                     "value": {"type": "string"},
                     "long_term": {"type": "boolean"},
+                    "scope": {"type": "string", "enum": ["note", "instruction", "profile"]},
                 },
                 "required": ["key", "value"],
             },
@@ -415,6 +464,35 @@ TOOLS: dict[str, Tool] = {
                 "required": ["question"],
             },
             _ask_user,
+            risk="high",
+        ),
+        _tool(
+            "deep_search",
+            "使用可插拔的 DeepSearch provider 做资料检索；返回 mock 结果时必须在报告中标注为 mock。",
+            {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "limit": {"type": "integer"},
+                },
+                "required": ["query"],
+            },
+            _deep_search,
+        ),
+        _tool(
+            "voice_call",
+            "通过可插拔的 VoiceCall provider 发起电话；必须取得明确 consent，高风险，默认走人工审批。",
+            {
+                "type": "object",
+                "properties": {
+                    "to": {"type": "string", "description": "被叫号码或测试标识"},
+                    "objective": {"type": "string"},
+                    "consent": {"type": "boolean"},
+                    "allow_recording": {"type": "boolean"},
+                },
+                "required": ["to", "objective", "consent"],
+            },
+            _voice_call,
             risk="high",
         ),
         _tool(

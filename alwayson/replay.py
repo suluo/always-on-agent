@@ -101,7 +101,7 @@ def build_replay(store: Store, event_id: str) -> dict | None:
                 event,
                 "router",
                 "创建 Task / Session",
-                f"{task.get('mode') or 'normal'} · {task.get('title') or ''}",
+                f"{task.get('profile_id') or 'general'} · {task.get('mode') or 'normal'} · {task.get('title') or ''}",
                 task.get("created_at"),
             )
         )

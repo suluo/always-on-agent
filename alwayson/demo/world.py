@@ -92,12 +92,37 @@ class DemoWorld:
 
     # ------------------------------------------------------------- observability
     def _read_timeout(self, relative: str, pattern: str) -> int | None:
+        return self._read_timeout_at(self.root, relative, pattern)
+
+    def _read_timeout_at(self, root, relative: str, pattern: str) -> int | None:
         try:
-            text = (self.root / relative).read_text(encoding="utf-8")
+            text = (root / relative).read_text(encoding="utf-8")
         except OSError:
             return None
         match = re.search(pattern, text)
         return int(match.group(1)) if match else None
+
+    def metrics_for(self, root):
+        """Return a metrics reader bound to a task workspace."""
+
+        def read(service: str) -> str:
+            service = (service or "").strip().lower()
+            if service not in ("checkout-api", "checkout"):
+                return f"observability service={service or 'unknown'}: unknown service; no metrics available"
+            code = self._read_timeout_at(root, "src/checkout/payment.py", r"RETRY_TIMEOUT_MS = (\d+)")
+            config = self._read_timeout_at(root, "config/prod.yaml", r"retry_timeout_ms:\s*(\d+)")
+            healthy = bool(code and config and code >= 2500 and config >= 2500)
+            if healthy:
+                return (
+                    "observability checkout-api: p95=178ms baseline=180ms error_rate=0.1% "
+                    "status=healthy（状态=健康） degraded=false"
+                )
+            return (
+                "observability checkout-api: p95=1180ms baseline=180ms error_rate=4.2% "
+                f"status=degraded（状态=降级） degraded=true code_timeout_ms={code} prod_timeout_ms={config}"
+            )
+
+        return read
 
     def metrics(self, service: str) -> str:
         service = (service or "").strip().lower()

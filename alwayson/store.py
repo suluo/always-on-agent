@@ -379,13 +379,14 @@ class Store:
         mode: str = "normal",
         owner_session: str | None = None,
         status: str = "open",
+        profile_id: str | None = None,
     ) -> str:
         tid = new_id("task")
         now = now_iso()
         self.db.x(
-            """INSERT INTO tasks(id, thread_key, subject, title, goal, mode, status, owner_session,
-                   created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)""",
-            (tid, thread_key, subject, title, goal, mode, status, owner_session, now, now),
+            """INSERT INTO tasks(id, thread_key, subject, title, goal, mode, profile_id, status,
+                   owner_session, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            (tid, thread_key, subject, title, goal, mode, profile_id, status, owner_session, now, now),
         )
         return tid
 
@@ -439,13 +440,14 @@ class Store:
         thread_key: str | None = None,
         task_id: str | None = None,
         status: str = "idle",
+        profile_id: str | None = None,
     ) -> str:
         sid = new_id("ses")
         now = now_iso()
         self.db.x(
-            """INSERT INTO sessions(id, role, thread_key, task_id, status, last_heartbeat, created_at, updated_at)
-               VALUES(?,?,?,?,?,?,?,?)""",
-            (sid, role, thread_key, task_id, status, now, now, now),
+            """INSERT INTO sessions(id, role, thread_key, task_id, profile_id, status,
+                   last_heartbeat, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?)""",
+            (sid, role, thread_key, task_id, profile_id, status, now, now, now),
         )
         return sid
 
@@ -453,7 +455,10 @@ class Store:
         return self.db.q1("SELECT * FROM sessions WHERE id=?", (session_id,))
 
     def update_session(self, session_id: str, **fields: Any) -> None:
-        allowed = {"status", "summary", "compacted_until", "step_count", "last_heartbeat", "task_id", "thread_key"}
+        allowed = {
+            "status", "summary", "compacted_until", "step_count", "last_heartbeat",
+            "task_id", "thread_key", "profile_id",
+        }
         sets = [(k, v) for k, v in fields.items() if k in allowed]
         if not sets:
             return

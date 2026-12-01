@@ -81,7 +81,7 @@ def _settings(name: str, speed: float, *, chaos: str = "") -> Settings:
 def _seed_instruction(
     settings: Settings, instruction: str, world: DemoWorld, console: Console
 ) -> Runtime:
-    runtime = Runtime(settings, console=console, metrics_provider=world.metrics)
+    runtime = Runtime(settings, console=console, metrics_provider=world.metrics, metrics_for=world.metrics_for)
     runtime.memory.seed_instruction(instruction)
     return runtime
 

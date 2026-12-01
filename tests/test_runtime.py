@@ -51,6 +51,7 @@ class RuntimeTest(unittest.TestCase):
             console=self.console,
             channel=self.channel,
             metrics_provider=self.world.metrics,
+            metrics_for=self.world.metrics_for,
         )
 
     def tearDown(self) -> None:
@@ -127,7 +128,8 @@ class IncidentFlowTest(RuntimeTest):
         self.world = DemoWorld(self.settings, healthy=False)
         self.channel = MemoryChannel()
         self.runtime = Runtime(
-            self.settings, console=self.console, channel=self.channel, metrics_provider=self.world.metrics
+            self.settings, console=self.console, channel=self.channel,
+            metrics_provider=self.world.metrics, metrics_for=self.world.metrics_for,
         )
         self.submit_alert()
         self.assertTrue(self.wait(lambda: bool(self.runtime.store.pending_approvals()), timeout=25))

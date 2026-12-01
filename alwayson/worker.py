@@ -17,17 +17,11 @@ from .context import SessionContext
 from .llm import LLM
 from .memory import ChainOfRecall, Memory
 from .outbox import NotificationGate
+from .profiles import WorkerProfile, get_profile, profile_tool_specs
 from .prompts import desktop_system_prompt, worker_system_prompt
 from .sandbox import Sandbox
 from .store import FINAL_TASK_STATUSES, Store
-from .tools import (
-    TOOLS,
-    ToolContext,
-    ToolResult,
-    desktop_tool_specs,
-    execute_tool,
-    worker_tool_specs,
-)
+from .tools import TOOLS, ToolContext, ToolResult, execute_tool
 from .util import clip, uj
 
 TERMINAL_STATUSES = set(FINAL_TASK_STATUSES) | {"blocked"}
@@ -61,6 +55,8 @@ class Worker:
         approvals: Approvals | None = None,
         metrics_provider: Callable[[str], str] | None = None,
         background: Callable[[str, str], str] | None = None,
+        workspaces=None,
+        metrics_for: Callable | None = None,
     ) -> None:
         self.store = store
         self.settings = settings
@@ -74,6 +70,8 @@ class Worker:
         self.approvals = approvals
         self.metrics_provider = metrics_provider
         self.background = background
+        self.workspaces = workspaces
+        self.metrics_for = metrics_for
 
     # ------------------------------------------------------------------ public
     def run(self, session_id: str, events: list[dict]) -> str:
@@ -96,6 +94,14 @@ class Worker:
             )
             return "skipped"
 
+        profile = get_profile(task.get("profile_id") or session.get("profile_id"))
+        sandbox = (
+            self.workspaces.for_task(task["id"])
+            if self.workspaces is not None and profile.isolated_workspace
+            else self.sandbox
+        )
+        metrics = self.metrics_for(sandbox.root) if self.metrics_for else self.metrics_provider
+
         self.context.repair_dangling_tool_calls(session_id)
         run_id = self.store.start_run(session_id, "worker", events[0]["id"] if events else None)
         self.store.set_session_status(session_id, "running")
@@ -112,14 +118,14 @@ class Worker:
                 )
             self.store.metric("runs_woken")
 
-        desktop = self._is_desktop(task)
         channels = [row["key"] for row in self.store.threads_for_session(session_id)]
         if not channels and task.get("thread_key"):
             channels = [task["thread_key"]]
-        specs = desktop_tool_specs() if desktop else worker_tool_specs()
+        specs = profile_tool_specs(profile)
         self.console.log(
             "WORKER",
-            f"唤醒 {session_id}（{run_id}）· 任务 {task['id']}「{clip(task['title'], 30)}」· 事件 {len(events)}",
+            f"唤醒 {session_id}（{run_id}）· 任务 {task['id']}「{clip(task['title'], 30)}」"
+            f" · profile {profile.name} · 事件 {len(events)}",
         )
 
         steps = 0
@@ -127,7 +133,7 @@ class Worker:
         tokens_out = 0
         outcome = "idle"
         try:
-            system = self._system(task, session, channels)
+            system = self._system(task, session, channels, profile, sandbox)
             self.context.maybe_compact(session, system)
             session = self.store.get_session(session_id)  # summary may have changed
             messages = self.context.build(session)  # type: ignore[arg-type]
@@ -137,7 +143,7 @@ class Worker:
                 steps += 1
                 self.store.touch_session(session_id)
                 task = self.store.get_task(task["id"]) or task
-                system = self._system(task, session, channels)
+                system = self._system(task, session, channels, profile, sandbox)
                 response = self.llm.chat(
                     system=system,
                     messages=messages,
@@ -234,7 +240,10 @@ class Worker:
                         )
                         return "waiting_approval"
 
-                    ctx = self.tool_context(task, session, run_id, allow_risky=False)
+                    ctx = self.tool_context(
+                        task, session, run_id, allow_risky=False,
+                        sandbox=sandbox, profile=profile, metrics=metrics,
+                    )
                     result = execute_tool(ctx, call.name, call.arguments)
                     output, _artifact = self.context.spill(
                         session=session,
@@ -307,14 +316,19 @@ class Worker:
         run_id: str | None,
         *,
         allow_risky: bool = False,
+        sandbox: Sandbox | None = None,
+        profile: WorkerProfile | None = None,
+        metrics: Callable[[str], str] | None = None,
     ) -> ToolContext:
         channels = [row["key"] for row in self.store.threads_for_session(session["id"])]
         if not channels and task.get("thread_key"):
             channels = [task["thread_key"]]
+        profile = profile or get_profile(task.get("profile_id") or session.get("profile_id"))
+        sandbox = sandbox or self.sandbox
         return ToolContext(
             store=self.store,
             settings=self.settings,
-            sandbox=self.sandbox,
+            sandbox=sandbox,
             memory=self.memory,
             gate=self.gate,
             console=self.console,
@@ -322,22 +336,44 @@ class Worker:
             session=session,
             run_id=run_id,
             channels=channels,
-            metrics=self.metrics_provider,
+            metrics=metrics if metrics is not None else self.metrics_provider,
             recall=self.recall.trace,
             background=self.background,
             allow_risky=allow_risky,
+            profile_id=profile.name,
         )
 
     # ------------------------------------------------------------------ helpers
-    def _system(self, task: dict, session: dict, channels: list[str]) -> str:
-        memory = self.memory.inline_context(task, session)
-        if self._is_desktop(task):
-            return desktop_system_prompt(task, memory)
-        return worker_system_prompt(
-            task=task,
-            memory_inline=memory,
-            channels=channels,
-            workspace=str(self.settings.workspace),
+    def _system(
+        self,
+        task: dict,
+        session: dict,
+        channels: list[str],
+        profile: WorkerProfile,
+        sandbox: Sandbox,
+    ) -> str:
+        memory = self.memory.inline_context(task, session, profile_id=profile.name)
+        if profile.name == "desktop":
+            base = desktop_system_prompt(task, memory)
+        else:
+            base = worker_system_prompt(
+                task=task,
+                memory_inline=memory,
+                channels=channels,
+                workspace=str(sandbox.root),
+            )
+        strategy_note = (
+            "先写出简短计划，再逐步执行和验证。"
+            if profile.strategy == "plan_execute"
+            else "用 ReAct 方式：观察 → 行动 → 观察 → 继续。"
+        )
+        return (
+            f"{base}\n\n"
+            f"### Worker profile：{profile.name}（{profile.label}）\n"
+            f"- {profile.instructions}\n"
+            f"- 执行策略：{profile.strategy}。{strategy_note}\n"
+            f"- 能力：{', '.join(profile.capabilities)}\n"
+            f"- 风险策略：{profile.risk_policy}\n"
         )
 
     @staticmethod

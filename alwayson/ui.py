@@ -14,6 +14,7 @@ import urllib.parse
 
 from .config import Settings
 from .metrics import collect
+from .profiles import PROFILES, get_profile
 from .runtime import Runtime
 from .tools import DESKTOP_TOOLS, TOOLS
 from .util import clip, parse_iso, uj
@@ -479,7 +480,20 @@ def _type_chip(profile: dict) -> str:
 
 
 def _worker_profile(worker: dict) -> dict:
-    """Derive the display profile; the demo has one Worker class, not a registry."""
+    """Resolve the persisted profile; fall back to derivation for old rows."""
+    profile_id = worker.get("profile_id") or ""
+    if profile_id in PROFILES:
+        profile = get_profile(profile_id)
+        return {
+            "name": profile.name,
+            "label": profile.label,
+            "tools": list(profile.tools),
+            "capabilities": list(profile.capabilities),
+            "strategy": profile.strategy,
+            "risk_policy": profile.risk_policy,
+            "isolated_workspace": profile.isolated_workspace,
+            "restricted": [],
+        }
     mode = worker.get("task_mode") or "normal"
     subject = worker.get("task_subject") or ""
     thread = worker.get("thread_key") or ""
@@ -501,6 +515,10 @@ def _worker_profile(worker: dict) -> dict:
         "name": name,
         "label": label,
         "tools": tools,
+        "capabilities": [],
+        "strategy": "react",
+        "risk_policy": "observe_only" if name == "speculative" else "normal",
+        "isolated_workspace": True,
         "restricted": restricted,
         "desktop": desktop,
     }
@@ -673,8 +691,12 @@ def _worker_table(workers: list[dict], busy_sessions: set[str], *, limit: int = 
               <td>{_type_chip(profile)}<span class="sub">{_esc(profile['name'])}</span></td>
               <td><span class="text">{_esc(task_title)}</span><span class="sub">{_status_chip(task_status)}</span></td>
               <td><span class="text">{_esc(clip(progress, 80))}</span></td>
-              <td>{len(profile['tools'])} tools{restricted}
-                <details class="detail"><summary>能力</summary><pre>{_esc(capabilities)}</pre></details>
+              <td>{len(profile['tools'])} tools
+                <span class="sub">strategy {_esc(profile.get('strategy') or 'react')}</span>{restricted}
+                <details class="detail"><summary>能力</summary>
+                  <pre>{_esc(capabilities)}</pre>
+                  <div class="kv">capabilities: {_esc(", ".join(profile.get("capabilities") or []))}</div>
+                </details>
               </td>
               <td><span class="small">{int(worker.get('run_count') or 0)} runs · {int(worker.get('steps_total') or 0)} steps<br>
                 {int(worker.get('tokens_total') or 0)} tokens · {_esc(heartbeat)}</span></td>
@@ -841,17 +863,19 @@ def _task_table(tasks: list[dict]) -> str:
     rows = []
     for task in tasks[:10]:
         mode = "巡查" if task.get("mode") == "speculative" else "常规"
+        profile = get_profile(task.get("profile_id"))
         rows.append(
             f"""<tr>
               <td><span class="mono">{_esc(task['id'])}</span></td>
               <td>{_status_chip(task['status'])}</td>
               <td><span class="chip type {'speculative' if task.get('mode') == 'speculative' else 'general'}"><i></i>{mode}</span></td>
+              <td><span class="chip type {_esc(profile.name)}"><i></i>{_esc(profile.label)}</span></td>
               <td><span class="text">{_esc(task['title'])}</span><span class="sub">{_esc(clip(task.get('progress') or '', 150))}</span></td>
               <td><span class="small">{_local_time(task.get('updated_at'))}</span></td>
             </tr>"""
         )
     return _table(
-        ["任务", "状态", "模式", "进度", "更新"],
+        ["任务", "状态", "模式", "Profile", "进度", "更新"],
         rows,
         empty=_empty("还没有任务", "事件被 Router 接受后会变成任务。"),
     )
@@ -1008,7 +1032,7 @@ def render_workers(
     )
     return _page_shell(
         title="Workers",
-        subtitle="执行会话、能力 profile、任务、心跳与 run pool 占用",
+        subtitle="持久化 profile、能力、策略、任务、心跳与 run pool 占用",
         active="workers",
         body=body,
         settings=settings,

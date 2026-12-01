@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     title TEXT NOT NULL,
     goal TEXT NOT NULL DEFAULT '',
     mode TEXT NOT NULL DEFAULT 'normal',
+    profile_id TEXT,
     status TEXT NOT NULL DEFAULT 'open',
     owner_session TEXT,
     progress TEXT NOT NULL DEFAULT '',
@@ -100,6 +101,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     role TEXT NOT NULL,
     thread_key TEXT,
     task_id TEXT,
+    profile_id TEXT,
     status TEXT NOT NULL DEFAULT 'idle',
     summary TEXT,
     compacted_until INTEGER NOT NULL DEFAULT 0,
@@ -264,21 +266,26 @@ class Database:
         self._conn.executescript(SCHEMA)
         self._ensure_columns()
         self._conn.execute(
-            "INSERT OR REPLACE INTO schema_meta(key, value) VALUES('version', '2')"
+            "INSERT OR REPLACE INTO schema_meta(key, value) VALUES('version', '3')"
         )
 
     def _ensure_columns(self) -> None:
-        """Add inbox-triage columns to databases created before they existed."""
+        """Add columns introduced by later schemas without breaking old DBs."""
         additions = {
-            "value_score": "REAL NOT NULL DEFAULT 0",
-            "value_reason": "TEXT",
-            "triaged_at": "TEXT",
-            "digest_id": "TEXT",
+            "events": {
+                "value_score": "REAL NOT NULL DEFAULT 0",
+                "value_reason": "TEXT",
+                "triaged_at": "TEXT",
+                "digest_id": "TEXT",
+            },
+            "tasks": {"profile_id": "TEXT"},
+            "sessions": {"profile_id": "TEXT"},
         }
-        columns = {row[1] for row in self._conn.execute("PRAGMA table_info(events)")}
-        for name, ddl in additions.items():
-            if name not in columns:
-                self._conn.execute(f"ALTER TABLE events ADD COLUMN {name} {ddl}")
+        for table, columns_to_add in additions.items():
+            columns = {row[1] for row in self._conn.execute(f"PRAGMA table_info({table})")}
+            for name, ddl in columns_to_add.items():
+                if name not in columns:
+                    self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
         self._conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_events_digest ON events(status, digest_id, created_at)"
         )
