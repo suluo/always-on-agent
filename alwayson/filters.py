@@ -16,7 +16,7 @@ from .util import uj
 SOCIAL = re.compile(
     r"(\bjoined\b|\bleft the channel\b|已加入|退出了|搬到|午饭|团建|红包|投票|接龙|"
     r"^\s*(\+1|👍|ok|好的|收到|已阅|lgtm|thanks|谢谢)\s*[!！。.]?\s*$)",
-    re.I,
+    re.IGNORECASE,
 )
 MENTION_ONLY = re.compile(r"^\s*[@＠][\w.-]+\s*$")
 

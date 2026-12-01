@@ -252,10 +252,13 @@ always-on-agent/
 │   └── demo/
 │       ├── world.py     # 可因果影响指标的模拟仓库
 │       └── scenarios.py # 5 个端到端场景
-├── docs/architecture.md # 更细的内部设计、状态机、故障矩阵
+├── docs/architecture.md # 图示、参考映射、状态机、故障矩阵
+├── docs/images/         # 架构图 / 流水线图（SVG + PNG）
+├── docs/diagrams/       # 图示生成脚本
 ├── tests/test_runtime.py   # 运行时场景测试
 ├── tests/test_desktop.py   # 本机监控 + 弹窗审批测试
 ├── tests/test_connect.py   # DSH 连接读取 + Messages 协议测试
+├── tests/test_migration.py # 旧数据库 schema 迁移测试
 ├── tests/test_inbox.py     # 价值过滤 + 摘要合并测试
 ├── pyproject.toml
 └── Makefile
@@ -427,7 +430,7 @@ AOA_LLM=mock python3 -m alwayson demo all --speed 10
 python3 -m unittest discover -s tests -v
 ```
 
-39 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
+41 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
 
 ---
 

@@ -8,6 +8,7 @@ honest — the agent is not handed a scripted answer.
 from __future__ import annotations
 
 import re
+
 from ..config import Settings
 
 PAYMENT_PY = '''"""Checkout retry policy.

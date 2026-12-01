@@ -93,7 +93,7 @@ class Sandbox:
 
     def search(self, pattern: str, glob: str | None = None, limit: int = 20) -> list[str]:
         try:
-            regex = re.compile(pattern, re.I)
+            regex = re.compile(pattern, re.IGNORECASE)
         except re.error as exc:
             raise SandboxError(f"invalid regular expression: {exc}") from exc
         matches: list[str] = []
@@ -131,6 +131,7 @@ class Sandbox:
                 capture_output=True,
                 text=True,
                 timeout=timeout_s,
+                check=False,
                 env={
                     "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
                     "HOME": str(self.root),

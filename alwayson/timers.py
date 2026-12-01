@@ -34,7 +34,7 @@ class Scheduler:
                 text = f"复查/跟进：{claimed['prompt']}"
             else:
                 text = f"周期性计划「{claimed['name']}」到期：{claimed['prompt']}"
-            event_id, created = self.store.enqueue_event(
+            event_id, _ = self.store.enqueue_event(
                 source="timer",
                 kind="followup" if claimed["kind"] == "followup" else "schedule",
                 text=text,

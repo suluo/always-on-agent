@@ -14,14 +14,13 @@ Call flow, so the agent wakes up exactly as it does for any other approval.
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from .console import Console
 from .outbox import ConsoleChannel
@@ -108,7 +107,7 @@ def _run_osascript(script: str, *args: str, timeout: float | None = 30.0) -> str
     for line in script.strip().splitlines():
         command += ["-e", line]
     command += ["--", *args]
-    proc = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    proc = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr or proc.stdout or "osascript failed").strip()[:300])
     return proc.stdout.strip()
@@ -449,7 +448,9 @@ class LocalEventWatcher:
     @staticmethod
     def _battery() -> tuple[int, bool] | None:
         try:
-            proc = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5)
+            proc = subprocess.run(
+                ["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5, check=False
+            )
         except Exception:
             return None
         if proc.returncode != 0:

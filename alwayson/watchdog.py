@@ -7,7 +7,7 @@ owned by the Runtime: the Watchdog only decides *that* something is wrong.
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 from .config import Settings
 from .console import Console

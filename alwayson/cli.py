@@ -13,13 +13,15 @@ from .config import Settings, load_dotenv
 from .connect import env_values, read_dsh_connection, write_env
 from .console import Console
 from .db import Database
-from .demo.scenarios import SCENARIOS, run as run_demo
+from .demo.scenarios import SCENARIOS
+from .demo.scenarios import run as run_demo
 from .llm import build_llm
-from .metrics import collect, lines as summary_lines
+from .metrics import collect
+from .metrics import lines as summary_lines
 from .server import serve
-from .watch import run_watch
 from .store import Store
 from .util import clip
+from .watch import run_watch
 
 
 def _default_url() -> str:

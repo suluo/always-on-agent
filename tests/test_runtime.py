@@ -7,7 +7,6 @@ No third-party packages are required.
 from __future__ import annotations
 
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -18,7 +17,7 @@ from alwayson.llm import MockLLM
 from alwayson.outbox import MemoryChannel
 from alwayson.prompts import batch_block
 from alwayson.runtime import Runtime
-from alwayson.util import j, now_iso
+from alwayson.util import now_iso
 
 
 def make_settings(tmp: str, **overrides) -> Settings:

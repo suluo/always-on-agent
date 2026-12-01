@@ -124,6 +124,10 @@ class DesktopRuntimeTest(unittest.TestCase):
         )
         approval = rt.store.get_approval(approval["id"])
         self.assertEqual(approval["status"], "approved")
+        self.assertEqual(
+            (rt.store.find_task_by_subject("local-files", active_only=False) or {}).get("status"),
+            "done",
+        )
         # The approval card is the only user-visible message; confirmation itself is the dialog.
         self.assertEqual(len(self.channel.messages), 1)
 
@@ -156,6 +160,34 @@ class DesktopRuntimeTest(unittest.TestCase):
         self.assertIn("不是系统弹窗", body)
         self.assertEqual(timeout, 1800)
 
+    def test_digest_is_a_non_blocking_branded_notification(self) -> None:
+        rt = self.runtime
+        notifications: list[tuple[str, str]] = []
+        alerts: list[tuple[str, str, int]] = []
+        channel = DesktopChannel(
+            rt.store,
+            self.console,
+            popup_timeout=1800,
+            dialog_fn=lambda question, title, timeout: "确认",
+            alert_fn=lambda body, title, timeout: alerts.append((body, title, timeout)) or True,
+            notify_fn=lambda body, title: notifications.append((body, title)) or True,
+        )
+        channel.send(
+            {
+                "id": "msg_digest",
+                "channel": "mac:files:Desktop",
+                "msg_kind": "digest",
+                "text": "【收件箱摘要】2 条低价值事件已合并。",
+                "session_id": None,
+                "task_id": None,
+            }
+        )
+        self.assertEqual(alerts, [])
+        self.assertEqual(len(notifications), 1)
+        body, title = notifications[0]
+        self.assertIn("ALWAYS-ON", body)
+        self.assertIn("收件箱摘要", title)
+
     def test_desktop_channel_confirmation_dialog_approves_and_resumes(self) -> None:
         rt = self.runtime
         prompts: list[str] = []
@@ -175,11 +207,15 @@ class DesktopRuntimeTest(unittest.TestCase):
         rt.outbox.channel = channel
 
         rt.submit_event(**self.event)
-        task = lambda: rt.store.find_task_by_subject("local-files", active_only=False)
+
+        def task():
+            return rt.store.find_task_by_subject("local-files", active_only=False)
+
         self.assertTrue(rt.wait_for(lambda: (task() or {}).get("status") in ("done", "silent"), timeout=20))
         approvals = rt.store.db.q("SELECT * FROM approvals")
         self.assertEqual(len(approvals), 1)
         self.assertEqual(approvals[0]["status"], "approved")
+        self.assertEqual((task() or {}).get("status"), "done")
         self.assertTrue(prompts)
         self.assertIn("安装包", prompts[0])
         self.assertIn("【ALWAYS-ON】", prompts[0])

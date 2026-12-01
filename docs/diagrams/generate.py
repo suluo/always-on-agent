@@ -100,7 +100,7 @@ class SVG:
 
 
 def panel(svg: SVG, x, y, w, h, number, title, subtitle, tone) -> None:
-    fill, stroke, fg = COLORS[tone]
+    _fill, stroke, _fg = COLORS[tone]
     svg.rect(x, y, w, h, "#FFFFFF", "#E2E8F0", rx=18, sw=1.4)
     svg.rect(x, y, 6, h, stroke, stroke, rx=3, sw=0)
     svg.tag(x + 18, y + 16, number, tone)
@@ -113,7 +113,7 @@ def panel(svg: SVG, x, y, w, h, number, title, subtitle, tone) -> None:
 
 
 def card(svg: SVG, x, y, w, h, title, body, tone, title_size=14.5, body_size=11.8) -> None:
-    fill, stroke, fg = COLORS[tone]
+    fill, stroke, _fg = COLORS[tone]
     svg.rect(x, y, w, h, fill, stroke, rx=11, sw=1.2)
     svg.text(x + 14, y + 23, title, size=title_size, weight=700, fill=INK)
     svg.lines(x + 14, y + 44, body, size=body_size, lh=17, fill=MUTED)
@@ -301,7 +301,7 @@ def build_pipeline() -> None:
     ]
     y = 210
     for name, detail, tone in event_rows:
-        fill, stroke, fg = COLORS[tone]
+        fill, stroke, _fg = COLORS[tone]
         svg.rect(66, y, 214, 50, fill, stroke, rx=8, sw=1)
         svg.text(78, y + 21, name, size=11.5, weight=700, fill=INK)
         svg.text(78, y + 38, detail, size=10, fill=MUTED)

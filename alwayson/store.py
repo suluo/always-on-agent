@@ -7,7 +7,8 @@ ordering simple in SQLite and makes the database readable with any client.
 from __future__ import annotations
 
 import hashlib
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 from .db import Database
 from .util import j, later_iso, new_id, now_iso
@@ -244,8 +245,9 @@ class Store:
         before: str | None = None,
         before_id: str | None = None,
     ) -> bool:
-        from .util import iso, utcnow
         from datetime import timedelta
+
+        from .util import iso, utcnow
 
         since = iso(utcnow() - timedelta(seconds=within_seconds))
         row = self.db.q1(

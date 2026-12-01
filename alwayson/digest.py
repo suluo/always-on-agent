@@ -37,7 +37,7 @@ class DigestService:
             groups.setdefault(key, []).append(event)
 
         sent = 0
-        for _key, rows in groups.items():
+        for rows in groups.values():
             channel = rows[0].get("thread_key") or f"{rows[0].get('source') or 'inbox'}:digest"
             digest_id = "dgt_" + hashlib.sha1(
                 "|".join(row["id"] for row in rows).encode()

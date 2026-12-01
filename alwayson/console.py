@@ -74,13 +74,13 @@ class Console:
             return
         width = 78
         with self._lock:
-            print("", file=self.stream, flush=True)
+            print(file=self.stream, flush=True)
             print(self._paint("═" * width, Style.DIM), file=self.stream, flush=True)
             print(self._paint("  " + title, Style.BOLD), file=self.stream, flush=True)
             print(self._paint("═" * width, Style.DIM), file=self.stream, flush=True)
             for line in lines:
                 print(self._paint("  " + line, Style.DIM), file=self.stream, flush=True)
-            print("", file=self.stream, flush=True)
+            print(file=self.stream, flush=True)
 
     def raw(self, text: str = "") -> None:
         if self.quiet:

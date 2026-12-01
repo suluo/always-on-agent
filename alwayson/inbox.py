@@ -28,18 +28,18 @@ ALWAYS_WAKE_KINDS = {"needs_decision"}
 OPS_SIGNAL = re.compile(
     r"(告警|错误率|失败|超时|宕机|不可用|重复扣款|p95|p99|error|failed|failure|"
     r"timeout|\bdown\b|retry|bug|问题|异常|很慢|变慢|卡住|崩溃)",
-    re.I,
+    re.IGNORECASE,
 )
 DIRECT_REQUEST = re.compile(
     r"(请|麻烦|帮我|帮忙|修复|改成|补充|提交|处理一下|跑一遍|回归|确认|审批|"
     r"please|could you|fix|add)",
-    re.I,
+    re.IGNORECASE,
 )
-VAGUE = re.compile(r"(听说|好像|可能|不确定|感觉|有人说|吐槽|随便|不知道)", re.I)
+VAGUE = re.compile(r"(听说|好像|可能|不确定|感觉|有人说|吐槽|随便|不知道)", re.IGNORECASE)
 SOCIAL = re.compile(
     r"(joined|已阅|辛苦了|收到|谢谢|午饭|团建|投票|表情|"
     r"lgtm|\+1|^\s*(ok|好的|thanks)\s*$)",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -102,7 +102,7 @@ class Inbox:
                 if self.store.find_task_by_subject(event["subject"]):
                     score += 0.1
                     reasons.append("+active-subject")
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - continuity is a best-effort hint
                 pass
         score = max(0.0, min(1.0, round(score, 3)))
 

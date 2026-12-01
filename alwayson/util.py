@@ -5,18 +5,18 @@ from __future__ import annotations
 import json
 import re
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def iso(dt: datetime | None = None) -> str:
     """ISO-8601 in UTC with millisecond precision (lexicographically sortable)."""
     dt = dt or utcnow()
-    return dt.astimezone(timezone.utc).isoformat(timespec="milliseconds")
+    return dt.astimezone(UTC).isoformat(timespec="milliseconds")
 
 
 def now_iso() -> str:
@@ -71,7 +71,7 @@ def token_estimate(text: str) -> int:
 def strip_json_fence(text: str) -> str:
     """Extract the first JSON object or array from a model answer."""
     text = (text or "").strip()
-    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
     if fence:
         text = fence.group(1).strip()
     if text and text[0] in "[{":

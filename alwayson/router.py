@@ -15,6 +15,7 @@ The Router never replies to users, never runs tools, and never blocks on a Worke
 from __future__ import annotations
 
 import time
+
 from .config import Settings
 from .console import Console
 from .context import SessionContext

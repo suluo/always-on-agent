@@ -18,7 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .config import Settings
 from .console import Console
 from .demo.world import DemoWorld
-from .metrics import collect, lines as summary_lines
+from .metrics import collect
+from .metrics import lines as summary_lines
 from .runtime import Runtime
 from .util import clip, now_iso, parse_iso
 
@@ -279,7 +280,7 @@ class DashboardServer:
                 raise ValueError(f"unsupported content type: {ctype}")
 
             # ------------------------------------------------------------ verbs
-            def do_GET(self) -> None:  # noqa: N802
+            def do_GET(self) -> None:
                 path = urllib.parse.urlsplit(self.path).path
                 try:
                     if path == "/":
@@ -312,7 +313,7 @@ class DashboardServer:
                     console.log("NOTE", f"HTTP GET {path} 失败：{exc}")
                     self._json({"error": str(exc)}, 500)
 
-            def do_POST(self) -> None:  # noqa: N802
+            def do_POST(self) -> None:
                 path = urllib.parse.urlsplit(self.path).path
                 try:
                     data = self._body()
@@ -360,8 +361,8 @@ class DashboardServer:
             "Always-on Agent · HTTP 服务",
             [
                 f"面板: http://{self.settings.host}:{self.settings.port}/",
-                f"事件: POST /webhook/<source> · 审批: 面板按钮或 POST /api/approvals/<id>",
-                f"状态: GET /api/status · 指标: GET /api/metrics",
+                "事件: POST /webhook/<source> · 审批: 面板按钮或 POST /api/approvals/<id>",
+                "状态: GET /api/status · 指标: GET /api/metrics",
             ],
         )
         try:

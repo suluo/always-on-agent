@@ -8,7 +8,7 @@ arrives later as a new event.
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 from .approvals import Approvals
 from .config import Settings
@@ -20,7 +20,14 @@ from .outbox import NotificationGate
 from .prompts import desktop_system_prompt, worker_system_prompt
 from .sandbox import Sandbox
 from .store import FINAL_TASK_STATUSES, Store
-from .tools import TOOLS, ToolContext, ToolResult, desktop_tool_specs, execute_tool, worker_tool_specs
+from .tools import (
+    TOOLS,
+    ToolContext,
+    ToolResult,
+    desktop_tool_specs,
+    execute_tool,
+    worker_tool_specs,
+)
 from .util import clip, uj
 
 TERMINAL_STATUSES = set(FINAL_TASK_STATUSES) | {"blocked"}

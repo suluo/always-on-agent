@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-from typing import Any, Callable
 
 from .approvals import Approvals
 from .config import Settings
@@ -29,7 +29,14 @@ from .filters import RulesFilter
 from .inbox import Inbox
 from .llm import LLM, build_llm
 from .memory import ChainOfRecall, Memory
-from .outbox import Channel, CompositeChannel, ConsoleChannel, JsonlChannel, NotificationGate, Outbox
+from .outbox import (
+    Channel,
+    CompositeChannel,
+    ConsoleChannel,
+    JsonlChannel,
+    NotificationGate,
+    Outbox,
+)
 from .router import Router
 from .sandbox import Sandbox
 from .store import Store
@@ -37,7 +44,7 @@ from .timers import Scheduler
 from .tools import execute_tool
 from .util import clip, iso, j, now_iso, uj, utcnow
 from .watchdog import Watchdog
-from .worker import SimulatedCrash, TERMINAL_STATUSES, Worker
+from .worker import TERMINAL_STATUSES, SimulatedCrash, Worker
 
 SYSTEM_SOURCES = {"timer", "approval", "job", "watchdog"}
 
@@ -213,11 +220,11 @@ class Runtime:
         self.db.close()
         self._closed = True
 
-    def __enter__(self) -> "Runtime":
+    def __enter__(self) -> Runtime:
         self.start()
         return self
 
-    def __exit__(self, *_: Any) -> None:
+    def __exit__(self, *_: object) -> None:
         self.stop()
 
     def _pump_loop(self) -> None:
@@ -544,7 +551,7 @@ class Runtime:
         self.store.metric("recoveries")
 
     def _escalate(self, task: dict, text: str) -> None:
-        message_id, created = self.store.enqueue_message(
+        _, created = self.store.enqueue_message(
             channel=task.get("thread_key") or "console",
             text=text,
             thread_key=task.get("thread_key"),

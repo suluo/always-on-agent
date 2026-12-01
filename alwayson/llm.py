@@ -279,11 +279,22 @@ class MockLLM:
         ).startswith("mac:")
         if desktop_task:
             event_text = re.sub(r"^\[[^\]]+\]\s+\S+\s+@\s+\S+：", "", last_user).strip()
+            if last_step and last_step.name == "ask_user":
+                if re.search(r"(DENIED|拒绝|canceled|取消)", last_result or "", re.IGNORECASE):
+                    return _tool_call(
+                        "finish",
+                        summary="用户取消了本机文件处理；不做任何操作。",
+                        outcome="silent",
+                        quiet=True,
+                    )
+                return _tool_call(
+                    "finish", summary="用户已确认知晓该本机文件。", outcome="done", quiet=True
+                )
             needs_decision = (
                 "需要确认" in event_text
                 or "安装包" in event_text
                 or "可执行" in event_text
-                or re.search(r"\.(pkg|dmg|app|command|sh|bash|zsh|terminal)\b", event_text, re.I)
+                or re.search(r"\.(pkg|dmg|app|command|sh|bash|zsh|terminal)\b", event_text, re.IGNORECASE)
             )
             if needs_decision:
                 if not has("ask_user"):
@@ -292,7 +303,7 @@ class MockLLM:
                         question="这个安装包/可执行文件是你预期下载的吗？",
                         detail=clip(event_text, 300),
                     )
-                if re.search(r"(DENIED|拒绝|canceled|取消)", last_result or "", re.I):
+                if re.search(r"(DENIED|拒绝|canceled|取消)", last_result or "", re.IGNORECASE):
                     return _tool_call(
                         "finish", summary="用户取消了本机文件处理；不做任何操作。", outcome="silent", quiet=True
                     )
@@ -363,7 +374,7 @@ class MockLLM:
             if not has("search_code"):
                 return _tool_call("search_code", pattern="RETRY_TIMEOUT_MS")
             if last_step and last_step.name == "search_code" and re.search(
-                r"(no matches|未找到|no files)", last_result, re.I
+                r"(no matches|未找到|no files)", last_result, re.IGNORECASE
             ):
                 return _tool_call(
                     "finish",
@@ -427,7 +438,7 @@ class MockLLM:
                 confidence=0.9,
             )
         denied = any(
-            re.search(r"(DENIED|拒绝|denied)", step.result or "", re.I)
+            re.search(r"(DENIED|拒绝|denied)", step.result or "", re.IGNORECASE)
             for step in steps
             if step.name == "apply_prod_config"
         )
@@ -448,7 +459,7 @@ class MockLLM:
                 reason="生产 retry 超时仍是 800ms，需要随修复一起发布",
             )
         if last_step and last_step.name == "apply_prod_config" and re.search(
-            r"(DENIED|拒绝|denied)", last_result, re.I
+            r"(DENIED|拒绝|denied)", last_result, re.IGNORECASE
         ):
             return _tool_call(
                 "publish",

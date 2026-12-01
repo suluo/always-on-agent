@@ -22,9 +22,10 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -64,7 +65,6 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS idx_events_status ON events(status, available_at);
 CREATE INDEX IF NOT EXISTS idx_events_thread ON events(thread_key, created_at);
-CREATE INDEX IF NOT EXISTS idx_events_digest ON events(status, digest_id, created_at);
 
 CREATE TABLE IF NOT EXISTS threads (
     key TEXT PRIMARY KEY,
@@ -284,7 +284,7 @@ class Database:
         )
 
     @classmethod
-    def open(cls, path: Path | str) -> "Database":
+    def open(cls, path: Path | str) -> Database:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         return cls(path)
 

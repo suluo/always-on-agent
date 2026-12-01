@@ -18,7 +18,6 @@ from .desktop import DesktopChannel, LocalEventWatcher
 from .outbox import MemoryChannel
 from .runtime import Runtime
 from .server import DashboardServer
-from .util import clip
 
 WATCH_INSTRUCTION = (
     "本机看护模式：只提醒需要人注意或需要人决定的事。"
@@ -166,8 +165,8 @@ def run_watch(
         if ui:
             try:
                 server.shutdown()
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                console.log("NOTE", f"面板关闭失败：{type(exc).__name__}: {exc}")
         runtime.stop()
         console.log(
             "NOTE",

@@ -361,7 +361,11 @@ def run_burst(speed: float = 4.0, console: Console | None = None) -> Report:
             f"{int(metrics.get('events_woken', 0))} · Run {runtime.store.db.scalar('SELECT COUNT(*) FROM runs')}",
         )
         if not ok:
-            console.log("NOTE", f"burst 条件未满足：inbox={stats} metrics={{{k: metrics.get(k, 0) for k in ('outbox_digests', 'jobs_finished', 'events_woken')}}}")
+            metric_view = {
+                name: metrics.get(name, 0)
+                for name in ("outbox_digests", "jobs_finished", "events_woken")
+            }
+            console.log("NOTE", f"burst 条件未满足：inbox={stats} metrics={metric_view}")
     finally:
         summary = summary_lines(runtime.store)
         runtime.stop()
@@ -482,12 +486,11 @@ def run_chaos(speed: float = 4.0, console: Console | None = None) -> Report:
             payload={"sender": "ci-bot"},
         )
         _approve_once(runtime, console, note="恢复后重新审批：同意发布")
-        ok = runtime.wait_for(
-            lambda: (lambda t: bool(t and t["status"] in ("done", "silent", "failed")))(
-                _task(runtime.store, "checkout-api")
-            ),
-            timeout=300 if settings.llm != "mock" else 60,
-        )
+        def chaos_done() -> bool:
+            task = _task(runtime.store, "checkout-api")
+            return bool(task and task["status"] in ("done", "silent", "failed"))
+
+        ok = runtime.wait_for(chaos_done, timeout=300 if settings.llm != "mock" else 60)
         runtime.settle(timeout=15)
         interventions = runtime.store.interventions(10)
         recovered = any(item["kind"] == "stale_session" for item in interventions)
