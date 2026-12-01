@@ -9,6 +9,10 @@
 
 **零运行时依赖**（只用 Python 标准库 + SQLite），默认用确定性 Mock 模型离线演示；也可以直接用本机 DSH 的 `deepseek-flash` 账号连接，或切到 API Key / OpenAI 兼容接口。
 
+![Always-on Agent 系统架构](docs/images/architecture.png)
+
+<sub>系统架构 · [事件流水线](docs/images/pipeline.png) · [可编辑 SVG](docs/images/architecture.svg) · [设计文档](docs/architecture.md#图示)</sub>
+
 ---
 
 ## 30 秒体验
@@ -78,6 +82,8 @@ python3 -m alwayson status --home .alwayson
 ---
 
 ## Inbox / Outbox 流水线（ROI）
+
+![事件流水线](docs/images/pipeline.png)
 
 ```text
 event ──► inbox ─────────────────────────────► run ──► outbox ──► user
@@ -421,7 +427,7 @@ AOA_LLM=mock python3 -m alwayson demo all --speed 10
 python3 -m unittest discover -s tests -v
 ```
 
-38 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
+39 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
 
 ---
 

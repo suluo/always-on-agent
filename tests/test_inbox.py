@@ -133,6 +133,7 @@ class DigestTest(unittest.TestCase):
         self.assertIn("2 条低价值事件", digests[0]["text"])
         self.assertIn("report.pdf", digests[0]["text"])
         self.assertIn("archive.zip", digests[0]["text"])
+        self.assertEqual(digests[0]["priority"], 0)
 
         for event_id in ids:
             event = self.store.get_event(event_id)

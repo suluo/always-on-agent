@@ -1,0 +1,231 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1160" viewBox="0 0 1800 1160">
+<rect width="1800" height="1160" fill="#F7F9FC"/>
+<text x="48" y="55" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="31" font-weight="700" fill="#0F172A" text-anchor="start">Always-on Agent · 系统架构</text>
+<text x="49" y="85" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="400" fill="#64748B" text-anchor="start">事件驱动 · 持久 Inbox · 价值过滤 · Router/Worker · Outbox · 人工确认</text>
+<rect x="1120" y="32" width="92" height="28" rx="14.0" fill="#F8FAFC" stroke="#64748B" stroke-width="1"/>
+<text x="1166.0" y="50.0" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#475569" text-anchor="middle">durable</text>
+<rect x="1222" y="32" width="118" height="28" rx="14.0" fill="#EFF6FF" stroke="#2563EB" stroke-width="1"/>
+<text x="1281.0" y="50.0" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#1D4ED8" text-anchor="middle">event-driven</text>
+<rect x="1350" y="32" width="136" height="28" rx="14.0" fill="#FAF5FF" stroke="#9333EA" stroke-width="1"/>
+<text x="1418.0" y="50.0" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#7E22CE" text-anchor="middle">approval-gated</text>
+<rect x="1496" y="32" width="104" height="28" rx="14.0" fill="#F0FDF4" stroke="#16A34A" stroke-width="1"/>
+<text x="1548.0" y="50.0" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#15803D" text-anchor="middle">ROI-aware</text>
+<rect x="1610" y="32" width="100" height="28" rx="14.0" fill="#F0FDFA" stroke="#0D9488" stroke-width="1"/>
+<text x="1660.0" y="50.0" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#0F766E" text-anchor="middle">local-first</text>
+<rect x="40" y="120" width="290" height="735" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.4"/>
+<rect x="40" y="120" width="6" height="735" rx="3" fill="#2563EB" stroke="#2563EB" stroke-width="0"/>
+<rect x="58" y="136" width="34" height="24" rx="7" fill="#EFF6FF" stroke="#2563EB" stroke-width="1"/>
+<text x="75" y="152" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#1D4ED8" text-anchor="middle">01</text>
+<text x="102" y="154" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">事件来源</text>
+<text x="102" y="175" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="400" fill="#64748B" text-anchor="start">everything becomes an event</text>
+<line x1="58" y1="186" x2="312" y2="186" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="58" y="198" width="254" height="86" rx="11" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.2"/>
+<text x="72" y="221" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">Webhook</text>
+<text x="72" y="242" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">IM · GitHub · CI · Mail</text>
+<text x="72" y="259" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">POST /webhook/&lt;source&gt;</text>
+<path d="M 312 241 L 330 241" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="330,241 323.0,244.2 323.0,237.8" fill="#64748B"/>
+<rect x="58" y="302" width="254" height="86" rx="11" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2"/>
+<text x="72" y="325" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">本机文件</text>
+<text x="72" y="346" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">Desktop / Downloads</text>
+<text x="72" y="363" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">只读文件名/大小/时间</text>
+<path d="M 312 345 L 330 345" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="330,345 323.0,348.1 323.0,341.9" fill="#64748B"/>
+<rect x="58" y="406" width="254" height="86" rx="11" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2"/>
+<text x="72" y="429" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">系统健康</text>
+<text x="72" y="450" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">磁盘 &lt; 10%</text>
+<text x="72" y="467" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">电量 &lt; 20% · 冷却</text>
+<path d="M 312 449 L 330 449" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="330,449 323.0,452.1 323.0,445.9" fill="#64748B"/>
+<rect x="58" y="510" width="254" height="86" rx="11" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.2"/>
+<text x="72" y="533" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">Timers</text>
+<text x="72" y="554" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">follow-up / recurring</text>
+<text x="72" y="571" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">到期转成事件</text>
+<path d="M 312 553 L 330 553" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="330,553 323.0,556.1 323.0,549.9" fill="#64748B"/>
+<rect x="58" y="614" width="254" height="86" rx="11" fill="#FFF7ED" stroke="#EA580C" stroke-width="1.2"/>
+<text x="72" y="637" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">后台任务</text>
+<text x="72" y="658" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">job_result</text>
+<text x="72" y="675" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">异步 ReAct 完成</text>
+<path d="M 312 657 L 330 657" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="330,657 323.0,660.1 323.0,653.9" fill="#64748B"/>
+<rect x="58" y="718" width="254" height="86" rx="11" fill="#FAF5FF" stroke="#9333EA" stroke-width="1.2"/>
+<text x="72" y="741" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">人工审批</text>
+<text x="72" y="762" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">approve / deny</text>
+<text x="72" y="779" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">结果作为事件回来</text>
+<path d="M 312 761 L 330 761" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="330,761 323.0,764.1 323.0,757.9" fill="#64748B"/>
+<line x1="335" y1="241" x2="335" y2="721" stroke="#94A3B8" stroke-width="2"/>
+<path d="M 335 420 L 352 420" fill="none" stroke="#2563EB" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="352,420 344.0,423.6 344.0,416.4" fill="#2563EB"/>
+<text x="339" y="431" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start"></text>
+<rect x="355" y="120" width="425" height="735" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.4"/>
+<rect x="355" y="120" width="6" height="735" rx="3" fill="#0D9488" stroke="#0D9488" stroke-width="0"/>
+<rect x="373" y="136" width="34" height="24" rx="7" fill="#F0FDFA" stroke="#0D9488" stroke-width="1"/>
+<text x="390" y="152" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#0F766E" text-anchor="middle">02</text>
+<text x="417" y="154" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">INBOX / 事件管理</text>
+<text x="417" y="175" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="400" fill="#64748B" text-anchor="start">filter before spending a model call</text>
+<line x1="373" y1="186" x2="762" y2="186" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="373" y="198" width="389" height="108" rx="11" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2"/>
+<text x="387" y="221" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">events · SQLite</text>
+<text x="387" y="242" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">dedupe_key · status · attempts · priority</text>
+<text x="387" y="259" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">queued → claimed → done / failed</text>
+<text x="387" y="276" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">filtered / digested / ignored / dead</text>
+<rect x="373" y="320" width="389" height="92" rx="11" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2"/>
+<text x="387" y="343" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">① 规则过滤</text>
+<text x="387" y="364" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">机器人 · 社交 · 重复突发 · 未授权 · 空消息</text>
+<text x="387" y="381" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">确定性规则，零模型成本</text>
+<rect x="373" y="426" width="389" height="118" rx="11" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2"/>
+<text x="387" y="449" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">② 价值评分（0–1，不调用模型）</text>
+<text x="387" y="470" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">drop &lt; 0.2   ·   digest &lt; 0.5   ·   wake ≥ 0.5</text>
+<text x="387" y="487" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">明确请求 / 告警 / 系统事件 → 高分</text>
+<text x="387" y="504" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">含糊、回执、闲聊 → 低分或摘要</text>
+<rect x="373" y="558" width="389" height="92" rx="11" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2"/>
+<text x="387" y="581" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">③ 去抖 &amp; 批处理</text>
+<text x="387" y="602" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">0.5s 窗口 · 按 subject / thread 聚合</text>
+<text x="387" y="619" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">同一批事件只做一次 Router 决策</text>
+<rect x="373" y="664" width="389" height="78" rx="11" fill="#F8FAFC" stroke="#64748B" stroke-width="1.2"/>
+<text x="387" y="687" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">低价值 → 摘要队列</text>
+<text x="387" y="708" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">digest：不唤醒模型</text>
+<text x="387" y="725" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">按 subject 合并后进入 Outbox</text>
+<path d="M 567 306 L 567 320" fill="none" stroke="#0D9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="567,320 563.9,313.0 570.1,313.0" fill="#0D9488"/>
+<path d="M 567 412 L 567 426" fill="none" stroke="#0D9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="567,426 563.9,419.0 570.1,419.0" fill="#0D9488"/>
+<path d="M 567 544 L 567 558" fill="none" stroke="#0D9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="567,558 563.9,551.0 570.1,551.0" fill="#0D9488"/>
+<path d="M 567 650 L 567 664" fill="none" stroke="#0D9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="567,664 563.9,657.0 570.1,657.0" fill="#0D9488"/>
+<text x="375" y="782" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0F766E" text-anchor="start">示例：8 个事件 → 2 唤醒 · 2 摘要 · 2 丢弃</text>
+<path d="M 762 604 L 790 604 L 790 258 L 840 258" fill="none" stroke="#EA580C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="840,258 831.0,262.1 831.0,253.9" fill="#EA580C"/>
+<rect x="784" y="410" width="40" height="24" rx="12.0" fill="#FFF7ED" stroke="#EA580C" stroke-width="1"/>
+<text x="804.0" y="426.0" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="9.5" font-weight="600" fill="#C2410C" text-anchor="middle">wake</text>
+<path d="M 762 703 L 800 703 L 800 930 L 1372 930 L 1372 395 L 1398 395" fill="none" stroke="#0D9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<polygon points="1398,395 1390.0,398.6 1390.0,391.4" fill="#0D9488"/>
+<text x="1000" y="946" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="400" fill="#0F766E" text-anchor="start">digest → one summary</text>
+<rect x="825" y="120" width="515" height="735" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.4"/>
+<rect x="825" y="120" width="6" height="735" rx="3" fill="#EA580C" stroke="#EA580C" stroke-width="0"/>
+<rect x="843" y="136" width="34" height="24" rx="7" fill="#FFF7ED" stroke="#EA580C" stroke-width="1"/>
+<text x="860" y="152" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#C2410C" text-anchor="middle">03</text>
+<text x="887" y="154" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">RUN / 执行平面</text>
+<text x="887" y="175" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="400" fill="#64748B" text-anchor="start">the model sleeps between runs</text>
+<line x1="843" y1="186" x2="1322" y2="186" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="843" y="198" width="479" height="122" rx="11" fill="#FFF7ED" stroke="#EA580C" stroke-width="1.2"/>
+<text x="857" y="221" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="15.2" font-weight="700" fill="#0F172A" text-anchor="start">Router · 批处理决策</text>
+<text x="857" y="242" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">act / attach / speculate / ignore</text>
+<text x="857" y="259" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">全局任务视图 · 线程订阅 · 合并同主题事件</text>
+<text x="857" y="276" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">不执行工具，也不直接回复用户</text>
+<rect x="843" y="355" width="230" height="185" rx="11" fill="#FFF7ED" stroke="#EA580C" stroke-width="1.2"/>
+<text x="857" y="378" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">Worker A · Session</text>
+<text x="857" y="399" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">ReAct loop</text>
+<text x="857" y="416" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">tools + sandbox</text>
+<text x="857" y="433" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">session log</text>
+<text x="857" y="450" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">approval gate</text>
+<rect x="1092" y="355" width="230" height="185" rx="11" fill="#FFF7ED" stroke="#EA580C" stroke-width="1.2"/>
+<text x="1106" y="378" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">Worker B · Session</text>
+<text x="1106" y="399" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">隔离任务</text>
+<text x="1106" y="416" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">并行执行</text>
+<text x="1106" y="433" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">独立上下文</text>
+<text x="1106" y="450" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">可订阅 Thread</text>
+<path d="M 1082 320 L 958 320 L 958 352" fill="none" stroke="#EA580C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="958,352 954.4,344.0 961.6,344.0" fill="#EA580C"/>
+<path d="M 1082 320 L 1207 320 L 1207 352" fill="none" stroke="#EA580C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1207,352 1203.4,344.0 1210.6,344.0" fill="#EA580C"/>
+<text x="873" y="548" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="400" fill="#C2410C" text-anchor="start">dispatch</text>
+<rect x="843" y="572" width="230" height="108" rx="11" fill="#FAF5FF" stroke="#9333EA" stroke-width="1.2"/>
+<text x="857" y="595" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0F172A" text-anchor="start">Deferred Tool Call</text>
+<text x="857" y="616" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">高风险工具 → 挂起</text>
+<text x="857" y="633" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">会话休眠，不占线程</text>
+<text x="857" y="650" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">审批结果 → 恢复同一会话</text>
+<rect x="1092" y="572" width="230" height="108" rx="11" fill="#FAF5FF" stroke="#9333EA" stroke-width="1.2"/>
+<text x="1106" y="595" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0F172A" text-anchor="start">Session log · Memory</text>
+<text x="1106" y="616" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">append-only 日志</text>
+<text x="1106" y="633" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">Inline &amp; Spill / recall</text>
+<text x="1106" y="650" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">上下文只是日志视图</text>
+<path d="M 958 540 L 958 572" fill="none" stroke="#9333EA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="958,572 954.9,565.0 961.1,565.0" fill="#9333EA"/>
+<path d="M 1207 540 L 1207 572" fill="none" stroke="#9333EA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1207,572 1203.8,565.0 1210.2,565.0" fill="#9333EA"/>
+<rect x="843" y="708" width="479" height="78" rx="11" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.2"/>
+<text x="857" y="731" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0F172A" text-anchor="start">Watchdog · 外部控制回路</text>
+<text x="857" y="752" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">心跳超时 · 任务停滞 · 审批超时 → 中断/重投/升级</text>
+<path d="M 1082 705 L 1082 542" fill="none" stroke="#DC2626" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<polygon points="1082,542 1085.6,550.0 1078.4,550.0" fill="#DC2626"/>
+<text x="1090" y="630" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start"></text>
+<path d="M 1322 445 L 1360 445 L 1360 240 L 1398 240" fill="none" stroke="#16A34A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1398,240 1390.0,243.6 1390.0,236.4" fill="#16A34A"/>
+<rect x="1383" y="120" width="377" height="735" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.4"/>
+<rect x="1383" y="120" width="6" height="735" rx="3" fill="#16A34A" stroke="#16A34A" stroke-width="0"/>
+<rect x="1401" y="136" width="34" height="24" rx="7" fill="#F0FDF4" stroke="#16A34A" stroke-width="1"/>
+<text x="1418" y="152" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#15803D" text-anchor="middle">04</text>
+<text x="1445" y="154" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="700" fill="#0F172A" text-anchor="start">OUTBOX / 投递</text>
+<text x="1445" y="175" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="400" fill="#64748B" text-anchor="start">priority · dedupe · retry</text>
+<line x1="1401" y1="186" x2="1742" y2="186" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="1401" y="198" width="341" height="126" rx="11" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.2"/>
+<text x="1415" y="221" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">outbox · SQLite</text>
+<text x="1415" y="242" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.2" font-weight="400" fill="#64748B" text-anchor="start">approval 10 &gt; report 5 &gt; digest 0</text>
+<text x="1415" y="259" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.2" font-weight="400" fill="#64748B" text-anchor="start">Worker publish / approval card</text>
+<text x="1415" y="276" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.2" font-weight="400" fill="#64748B" text-anchor="start">dedupe_key · backoff · dead letter</text>
+<text x="1415" y="293" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.2" font-weight="400" fill="#64748B" text-anchor="start">Dispatcher 单线程顺序投递</text>
+<rect x="1401" y="338" width="341" height="92" rx="11" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.2"/>
+<text x="1415" y="361" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">摘要合并</text>
+<text x="1415" y="382" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">按 subject 合并低价值事件</text>
+<text x="1415" y="399" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">一条摘要代替 N 次打扰</text>
+<rect x="1401" y="448" width="341" height="92" rx="11" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.2"/>
+<text x="1415" y="471" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">Dispatcher</text>
+<text x="1415" y="492" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">claim → send → sent / retry</text>
+<text x="1415" y="509" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">失败退避，超过上限进死信</text>
+<rect x="1401" y="558" width="341" height="126" rx="11" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.2"/>
+<text x="1415" y="581" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">Channels</text>
+<text x="1415" y="602" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">macOS Always-on 弹窗 / 通知</text>
+<text x="1415" y="619" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">Dashboard / JSON API</text>
+<text x="1415" y="636" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">Console / JSONL（可扩展 IM）</text>
+<rect x="1401" y="704" width="341" height="92" rx="11" fill="#FAF5FF" stroke="#9333EA" stroke-width="1.2"/>
+<text x="1415" y="727" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0F172A" text-anchor="start">用户交互</text>
+<text x="1415" y="748" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">确认 / 取消 · 知道了</text>
+<text x="1415" y="765" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="400" fill="#64748B" text-anchor="start">审批结果回到 Inbox 事件流</text>
+<path d="M 1571 316 L 1571 338" fill="none" stroke="#16A34A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1571,338 1567.8,331.0 1574.2,331.0" fill="#16A34A"/>
+<path d="M 1571 430 L 1571 448" fill="none" stroke="#16A34A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1571,448 1567.8,441.0 1574.2,441.0" fill="#16A34A"/>
+<path d="M 1571 540 L 1571 558" fill="none" stroke="#16A34A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1571,558 1567.8,551.0 1574.2,551.0" fill="#16A34A"/>
+<path d="M 1571 684 L 1571 704" fill="none" stroke="#16A34A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1571,704 1567.8,697.0 1574.2,697.0" fill="#16A34A"/>
+<path d="M 1571 796 L 1571 887 L 567 887 L 567 850" fill="none" stroke="#9333EA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/>
+<polygon points="567,850 570.6,858.0 563.4,858.0" fill="#9333EA"/>
+<text x="700" y="903" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="400" fill="#7E22CE" text-anchor="start">approve / deny → event → resume session</text>
+<rect x="40" y="965" width="1720" height="120" rx="16" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="60" y="994" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start">05 · 持久状态</text>
+<text x="190" y="994" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="400" fill="#64748B" text-anchor="start">SQLite WAL · single writer · 进程重启可恢复</text>
+<rect x="60" y="1008" width="72" height="26" rx="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="96.0" y="1026" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">events</text>
+<rect x="142" y="1008" width="74" height="26" rx="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="179.0" y="1026" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">threads</text>
+<rect x="226" y="1008" width="66" height="26" rx="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="259.0" y="1026" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">tasks</text>
+<rect x="302" y="1008" width="142" height="26" rx="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="373.0" y="1026" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">sessions + log</text>
+<rect x="454" y="1008" width="60" height="26" rx="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="484.0" y="1026" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">runs</text>
+<rect x="524" y="1008" width="70" height="26" rx="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="559.0" y="1026" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">timers</text>
+<rect x="604" y="1008" width="92" height="26" rx="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="650.0" y="1026" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">approvals</text>
+<rect x="706" y="1008" width="76" height="26" rx="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="744.0" y="1026" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">outbox</text>
+<rect x="792" y="1008" width="78" height="26" rx="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="831.0" y="1026" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">memory</text>
+<rect x="880" y="1008" width="92" height="26" rx="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="926.0" y="1026" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">artifacts</text>
+<rect x="982" y="1008" width="58" height="26" rx="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="1011.0" y="1026" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">jobs</text>
+<rect x="1050" y="1008" width="76" height="26" rx="7" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="1088.0" y="1026" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#334155" text-anchor="middle">metrics</text>
+<text x="1150" y="1026" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="400" fill="#64748B" text-anchor="start">Session 日志 ≠ 上下文窗口；上下文压缩不丢日志</text>
+<text x="60" y="1062" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="start">启动恢复：claimed → queued · sending → pending · running → interrupted</text>
+<text x="60" y="1080" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="start">同一 AOA_HOME 同时只允许一个 Runtime；外部副作用需幂等。</text>
+<text x="48" y="1125" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="400" fill="#94A3B8" text-anchor="start">参考 Anthropic《Building always-on agents》与 DeepSeek Harness《Super-agent》公开架构；本图为独立实现示意，未复制原图。</text>
+<text x="1320" y="1125" font-family="PingFang SC, Hiragino Sans GB, 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">实线 = 事件/投递流 · 虚线 = 回馈/控制</text>
+</svg>

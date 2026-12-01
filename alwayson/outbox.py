@@ -106,6 +106,7 @@ class NotificationGate:
             self.store.metric("notifications_suppressed", tags={"reason": "low_confidence"})
             return {"sent": False, "reason": f"低置信度主动结论（{confidence:.2f} < 0.75），保持沉默"}
         digest = hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
+        priority = {"escalation": 20, "question": 8, "report": 5}.get(kind, 5)
         message_id, created = self.store.enqueue_message(
             channel=channel or task.get("thread_key") or "console",
             text=text,
@@ -114,7 +115,7 @@ class NotificationGate:
             session_id=session.get("id"),
             kind=kind,
             dedupe_key=f"task:{task.get('id')}:{digest}",
-            priority=0,
+            priority=priority,
         )
         if not created:
             self.store.metric("notifications_suppressed", tags={"reason": "duplicate"})

@@ -273,6 +273,23 @@ class ApprovalAndOutboxTest(RuntimeTest):
         self.assertFalse(third["sent"])
         self.assertIn("重复", third["reason"])
 
+    def test_outbox_prioritises_reports_questions_and_escalations(self) -> None:
+        rt = self.runtime
+        session = rt.store.get_session(rt.store.router_session()["id"])
+        task = {"id": "task_prio", "mode": "normal", "thread_key": "im:prio"}
+        for kind, expected in [("report", 5), ("question", 8), ("escalation", 20)]:
+            result = rt.gate.publish(
+                task=task,
+                session=session,
+                channel="im:prio",
+                text=f"{kind} — priority check",
+                confidence=0.9,
+                kind=kind,
+            )
+            self.assertTrue(result["sent"])
+            message = rt.store.get_message(result["message_id"])
+            self.assertEqual(message["priority"], expected)
+
     def test_approval_cannot_be_resolved_twice(self) -> None:
         rt = self.runtime
         self.submit_alert()

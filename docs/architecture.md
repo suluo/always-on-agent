@@ -2,6 +2,51 @@
 
 本文是开发者视角的实现说明：组件边界、状态机、并发模型、故障处理与扩展点。概念层的映射见 [README](../README.md)。
 
+## 图示
+
+![Always-on Agent 系统架构](images/architecture.png)
+
+**图 1 · 系统架构。** 从事件来源进入持久 Inbox，经规则/价值过滤后只有 `wake` 事件才会进入 Router/Worker；Worker 的发布与审批都经过 Outbox，最后到达 Apple 弹窗、面板或 IM。底部是同一份 SQLite 持久状态。
+
+![事件流水线](images/pipeline.png)
+
+**图 2 · 事件流水线。** 一次 8 个事件的洪峰：规则丢弃 2、价值丢弃 2、摘要合并 2（1 条 Outbox 摘要）、模型唤醒 2；最终 3 条消息到达用户。两张图都是根据公开架构重绘的独立实现示意，不是原图复制。
+
+图示为手绘 SVG，源文件在 [`docs/diagrams/generate.py`](diagrams/generate.py) 与 [`docs/images/`](images/)；重新生成：
+
+```bash
+python3 docs/diagrams/generate.py
+sips -s format png docs/images/architecture.svg --out docs/images/architecture.png
+sips -s format png docs/images/pipeline.svg --out docs/images/pipeline.png
+```
+
+`SVG` 是可编辑源文件；`PNG` 用于 GitHub README 与常规 Markdown 预览。非 macOS 环境可用任意 SVG 渲染器替代 `sips`。
+
+## 参考架构映射
+
+两张图把两篇公开设计中的概念映射到本实现。这里按能力并排对照，不复制原文图表：
+
+| 关注点 | Anthropic《Building always-on agents》 | DeepSeek Harness《Super-agent》 | 本实现 |
+| --- | --- | --- | --- |
+| 事件接入 | 持久 Event Inbox + Handler/Worker 分离 | Trigger、事件驱动、Thread | `events` 表；`/webhook`；`runtime.py` pump |
+| 过滤 | 事件进入 Agent 前的最小检查 | 程序规则 + 模型两级过滤 | `filters.py`（规则）+ `inbox.py`（价值分）+ Router 语义 ignore |
+| Run 模型 | Run 唤醒 Session，完成工作后休眠 | Router/Worker 双层、隔离 Session | `runtime.py` / `router.py` / `worker.py`；Run 表 |
+| 状态与记忆 | Session 历史 + 四类 Memory | Inline & Spill + Chain-of-Recall | `session_log`、`memory.py`、`context.py`、artifacts |
+| 定时/异步 | Timers（follow-up / schedule） | 异步 ReAct、定时任务 | `timers.py`、`start_job` + `job_result` |
+| 权限 | Deferred Tool Calls + 凭据隔离 | 面向人的交互、审批 | `approvals.py`、`ask_user`、Always-on 弹窗、`connect` 私有凭据 |
+| 投递 | Outbox + Dispatcher | Router 统一对外、减少打扰 | `outbox.py`（优先级/去重/重试）+ `digest.py` + `desktop.py` |
+| 持续在线 | 崩溃后从持久 Session 恢复 | 计算/状态/执行环境分离 + Watchdog | 启动恢复、`watchdog.py`、SQLite WAL |
+| 注意力预算 | 事件/通知策略 | 两级过滤 + 去抖/合并 | Inbox `drop/digest/wake`、Outbox 摘要、通知 gate |
+
+主要参考：
+
+- Anthropic, [*Building always-on agents*](https://claude.com/resources/articles/building-always-on-agents)
+- Anthropic, [*Scaling Managed Agents with stable interfaces*](https://www.anthropic.com/research/managed-agents)
+- DeepSeek Harness, [*dsh-superagent-prototype*](https://github.com/deepseek-ai/dsh-superagent-prototype)
+- DeepSeek Harness《Super-agent 设计探索》中文解读：[IT之家](https://m.sohu.com/a/1095485776_114760/)
+
+> 本仓库的图和代码是根据公开架构独立实现的，不包含上述项目/文章的原始图表或代码。Apple 弹窗、面板和本地文件监控属于本实现的取舍。
+
 ## 1. 组件与职责
 
 | 组件 | 文件 | 职责 | 不负责 |
@@ -195,7 +240,7 @@ def worker_run(session_id, events):
 
 ## 11. 测试策略
 
-38 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
+39 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
 
 - 单元：规则过滤、Inbox 价值评分、摘要合并、Outbox 重试、通知策略、压缩、悬空调用修复、Recall、Watchdog、DSH 凭据解析、Messages 协议转换、本机文件监控、桌面确认弹窗。
 - 集成：真实 Runtime + 沙箱，走完告警 → 审批 → 发布 → 定时复查 → 沉默；审批拒绝；崩溃恢复。
