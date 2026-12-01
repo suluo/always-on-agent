@@ -880,6 +880,40 @@ class Store:
         return self.db.q("SELECT ts, value, tags FROM metrics WHERE name=? ORDER BY id", (name,))
 
     # ------------------------------------------------------------------- views
+    def worker_sessions(self, *, status: str | None = None, limit: int = 100) -> list[dict]:
+        where = " WHERE s.role='worker'"
+        params: list[Any] = []
+        if status:
+            where += " AND s.status=?"
+            params.append(status)
+        return self.db.q(
+            f"""
+            SELECT s.*, t.title AS task_title, t.status AS task_status, t.mode AS task_mode,
+                   t.progress AS task_progress, t.subject AS task_subject,
+                   (SELECT COUNT(*) FROM runs r WHERE r.session_id=s.id) AS run_count,
+                   (SELECT COALESCE(SUM(r.steps), 0) FROM runs r WHERE r.session_id=s.id) AS steps_total,
+                   (SELECT COALESCE(SUM(r.tokens_in + r.tokens_out), 0) FROM runs r
+                     WHERE r.session_id=s.id) AS tokens_total,
+                   (SELECT MAX(r.started_at) FROM runs r WHERE r.session_id=s.id) AS last_run_at
+            FROM sessions s LEFT JOIN tasks t ON t.id=s.task_id
+            {where}
+            ORDER BY CASE s.status WHEN 'running' THEN 0 WHEN 'waiting_approval' THEN 1 ELSE 2 END,
+                     s.updated_at DESC
+            LIMIT ?
+            """,
+            (*params, max(1, min(500, limit))),
+        )
+
+    def worker_stats(self) -> dict:
+        rows = self.db.q(
+            "SELECT status, COUNT(*) AS n FROM sessions WHERE role='worker' GROUP BY status"
+        )
+        stats = {row["status"]: int(row["n"]) for row in rows}
+        stats["total"] = sum(stats.values())
+        for key in ("running", "waiting_approval", "idle"):
+            stats.setdefault(key, 0)
+        return stats
+
     def status_snapshot(self) -> dict:
         tasks = self.db.q(
             """SELECT t.*, s.status AS session_status FROM tasks t
@@ -889,6 +923,8 @@ class Store:
         return {
             "tasks": tasks,
             "sessions": self.db.q("SELECT * FROM sessions ORDER BY updated_at DESC LIMIT 20"),
+            "workers": self.worker_sessions(limit=30),
+            "worker_stats": self.worker_stats(),
             "approvals": self.pending_approvals(),
             "timers": self.pending_timers(),
             "messages": self.recent_messages(10),

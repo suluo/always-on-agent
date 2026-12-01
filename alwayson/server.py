@@ -21,6 +21,7 @@ from .demo.world import DemoWorld
 from .metrics import collect
 from .metrics import lines as summary_lines
 from .runtime import Runtime
+from .tools import DESKTOP_TOOLS, TOOLS
 from .util import clip, now_iso, parse_iso, uj
 
 MAX_BODY = 1_000_000
@@ -35,9 +36,97 @@ def _local_time(value: str | None) -> str:
         return value
 
 
+def _age(value: str | None) -> str:
+    if not value:
+        return "-"
+    try:
+        seconds = max(0, int(time.time() - parse_iso(value).timestamp()))
+    except Exception:
+        return "-"
+    if seconds < 60:
+        return f"{seconds}s ago"
+    if seconds < 3600:
+        return f"{seconds // 60}m ago"
+    return f"{seconds // 3600}h ago"
+
+
+def _worker_profile(worker: dict) -> dict:
+    """Derive a display profile; this demo has one Worker class, not a profile registry."""
+    mode = worker.get("task_mode") or "normal"
+    subject = worker.get("task_subject") or ""
+    thread = worker.get("thread_key") or ""
+    desktop = subject in ("local-files", "local-system") or thread.startswith("mac:")
+    restricted = []
+    if desktop:
+        tools = list(DESKTOP_TOOLS)
+        if mode == "speculative":
+            name, label = "speculative", "巡查"
+            restricted = ["schedule_followup"]
+        else:
+            name, label = "desktop", "桌面"
+    elif mode == "speculative":
+        name, label, tools = "speculative", "巡查", list(TOOLS)
+        restricted = ["apply_prod_config", "schedule_followup"]
+    else:
+        name, label, tools = "general", "通用", list(TOOLS)
+    return {
+        "name": name,
+        "label": label,
+        "tools": tools,
+        "restricted": restricted,
+        "desktop": desktop,
+    }
+
+
+def _decorate_worker(worker: dict) -> dict:
+    decorated = dict(worker)
+    decorated["profile"] = _worker_profile(worker)
+    return decorated
+
+
+def _worker_rows(workers: list[dict], busy_sessions: set[str], limit: int = 20) -> str:
+    rows = []
+    for worker in workers[:limit]:
+        profile = _worker_profile(worker)
+        effective = "running" if worker["id"] in busy_sessions else (worker.get("status") or "idle")
+        capabilities = ", ".join(profile["tools"])
+        restricted = (
+            f"<br><small>受限：{html.escape(', '.join(profile['restricted']))}</small>"
+            if profile["restricted"]
+            else ""
+        )
+        task_title = worker.get("task_title") or "（无任务）"
+        task_status = worker.get("task_status") or "-"
+        progress = worker.get("task_progress") or worker.get("summary") or ""
+        rows.append(
+            f"""<tr>
+              <td><code>{html.escape(worker['id'])}</code><br><small>{html.escape(worker.get('thread_key') or '-')}</small></td>
+              <td><span class="chip {_status_class(effective)}">{html.escape(effective)}</span><br><small>{html.escape(worker.get('status') or '')}</small></td>
+              <td><span class="chip muted">{html.escape(profile['label'])}</span> <small>{html.escape(profile['name'])}</small></td>
+              <td>{html.escape(task_title)}<br><small>{html.escape(task_status)}</small></td>
+              <td>{html.escape(clip(progress, 90))}</td>
+              <td>{len(profile['tools'])} tools{restricted}</td>
+              <td><small>{int(worker.get('run_count') or 0)} runs · {int(worker.get('steps_total') or 0)} steps<br>
+                {int(worker.get('tokens_total') or 0)} tokens · {_age(worker.get('last_heartbeat'))}</small></td>
+              <td><details><summary>能力</summary><div><small>{html.escape(capabilities)}</small></div>
+                <div><small>id {html.escape(worker['id'])}</small></div></details></td>
+            </tr>"""
+        )
+    if not rows:
+        return '<p class="empty">还没有 Worker 会话。Router 派发任务后会创建独立的 Worker Session。</p>'
+    return (
+        "<table><thead><tr><th>Worker / 线程</th><th>状态</th><th>类型</th><th>任务</th>"
+        "<th>进度</th><th>能力</th><th>运行</th><th>详情</th></tr></thead><tbody>"
+        + "".join(rows)
+        + "</tbody></table>"
+    )
+
+
 def _status_class(status: str) -> str:
     if status in ("done", "sent", "active", "approved"):
         return "ok"
+    if status == "running":
+        return "run"
     if status in ("waiting_approval", "pending", "queued", "claimed", "blocked", "proposed", "idle"):
         return "warn"
     if status in ("failed", "dead", "denied", "interrupted"):
@@ -45,33 +134,34 @@ def _status_class(status: str) -> str:
     return "muted"
 
 
-EVENT_PAGE_CSS = f"""
-  :root {{ --bg:#0f1117; --panel:#171a23; --line:#272c3a; --fg:#e7e9ef; --dim:#8b93a7; --ok:#3ecf8e; --warn:#e8b64c; --bad:#f16a6a; --accent:#7aa2f7; }}
-  * {{ box-sizing:border-box; }}
-  body {{ margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif; }}
-  header {{ padding:22px 28px 8px; }}
-  h1 {{ font-size:20px; margin:0; }}
-  h1 a, header a {{ color:var(--accent); text-decoration:none; font-size:13px; }}
-  header .sub {{ color:var(--dim); font-size:12px; margin-top:5px; }}
-  main {{ padding:12px 28px 40px; max-width:1500px; margin:0 auto; }}
-  .bar {{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:10px 0 16px; }}
-  .chip {{ font-size:11px; border:1px solid var(--line); border-radius:999px; padding:3px 9px; color:var(--dim); text-decoration:none; }}
-  .chip.on {{ color:var(--fg); border-color:var(--accent); }}
-  .chip.ok {{ color:var(--ok); border-color:#245c43; }}
-  .chip.warn {{ color:var(--warn); border-color:#5c4a24; }}
-  .chip.bad {{ color:var(--bad); border-color:#5c2a2a; }}
-  .chip.muted {{ color:var(--dim); }}
-  table {{ width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }}
-  th {{ text-align:left; font-weight:500; color:var(--dim); font-size:12px; padding:9px 11px; border-bottom:1px solid var(--line); }}
-  td {{ padding:9px 11px; border-bottom:1px solid var(--line); vertical-align:top; font-size:12.5px; }}
-  tr:last-child td {{ border-bottom:none; }}
-  small {{ color:var(--dim); }}
-  code {{ font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--accent); }}
-  pre {{ white-space:pre-wrap; word-break:break-word; background:#0b0d12; border:1px solid var(--line); border-radius:6px; padding:8px; color:#cbd5e1; font-size:11.5px; }}
-  details summary {{ cursor:pointer; color:var(--accent); font-size:11.5px; }}
-  .empty {{ color:var(--dim); border:1px dashed var(--line); border-radius:10px; padding:16px; }}
-  .pager {{ display:flex; gap:12px; margin-top:14px; font-size:12px; }}
-  .pager a {{ color:var(--accent); text-decoration:none; }}
+EVENT_PAGE_CSS = """
+  :root { --bg:#0f1117; --panel:#171a23; --line:#272c3a; --fg:#e7e9ef; --dim:#8b93a7; --ok:#3ecf8e; --warn:#e8b64c; --bad:#f16a6a; --accent:#7aa2f7; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif; }
+  header { padding:22px 28px 8px; }
+  h1 { font-size:20px; margin:0; }
+  h1 a, header a { color:var(--accent); text-decoration:none; font-size:13px; }
+  header .sub { color:var(--dim); font-size:12px; margin-top:5px; }
+  main { padding:12px 28px 40px; max-width:1500px; margin:0 auto; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:10px 0 16px; }
+  .chip { font-size:11px; border:1px solid var(--line); border-radius:999px; padding:3px 9px; color:var(--dim); text-decoration:none; }
+  .chip.on { color:var(--fg); border-color:var(--accent); }
+  .chip.ok { color:var(--ok); border-color:#245c43; }
+  .chip.warn { color:var(--warn); border-color:#5c4a24; }
+  .chip.bad { color:var(--bad); border-color:#5c2a2a; }
+  .chip.muted { color:var(--dim); }
+  .chip.run { color:var(--accent); border-color:#2e4a7a; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th { text-align:left; font-weight:500; color:var(--dim); font-size:12px; padding:9px 11px; border-bottom:1px solid var(--line); }
+  td { padding:9px 11px; border-bottom:1px solid var(--line); vertical-align:top; font-size:12.5px; }
+  tr:last-child td { border-bottom:none; }
+  small { color:var(--dim); }
+  code { font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--accent); }
+  pre { white-space:pre-wrap; word-break:break-word; background:#0b0d12; border:1px solid var(--line); border-radius:6px; padding:8px; color:#cbd5e1; font-size:11.5px; }
+  details summary { cursor:pointer; color:var(--accent); font-size:11.5px; }
+  .empty { color:var(--dim); border:1px dashed var(--line); border-radius:10px; padding:16px; }
+  .pager { display:flex; gap:12px; margin-top:14px; font-size:12px; }
+  .pager a { color:var(--accent); text-decoration:none; }
 """
 
 
@@ -176,6 +266,44 @@ def render_events(
 </body></html>"""
 
 
+def render_workers(runtime: Runtime, *, status: str | None = None) -> str:
+    store = runtime.store
+    stats = store.worker_stats()
+    runtime_info = runtime.status().get("runtime") or {}
+    busy = set(runtime_info.get("busy_sessions") or [])
+    workers = store.worker_sessions(status=status, limit=200)
+
+    def chip(label: str, value: str | None, active: bool) -> str:
+        href = "/workers" + (f"?status={urllib.parse.quote(value)}" if value else "")
+        tone = _status_class(value or "")
+        return f'<a class="chip {tone}{" on" if active else ""}" href="{href}">{html.escape(label)} {stats.get(value or "", stats["total"]) if value else stats["total"]}</a>'
+
+    filters = [("全部", None), ("运行中", "running"), ("等审批", "waiting_approval"), ("空闲", "idle")]
+    filter_bar = "".join(chip(label, value, status == value) for label, value in filters)
+    table = _worker_rows(workers, busy, limit=200)
+    profile_counts = {}
+    for worker in store.worker_sessions(limit=500):
+        name = _worker_profile(worker)["label"]
+        profile_counts[name] = profile_counts.get(name, 0) + 1
+    profile_text = " · ".join(f"{html.escape(k)} {v}" for k, v in profile_counts.items()) or "暂无"
+
+    return f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>alwayson · Workers</title>
+<style>{EVENT_PAGE_CSS}</style></head><body>
+<header>
+  <h1>Workers / 执行会话 <a href="/">← 返回面板</a> · <a href="/api/workers">/api/workers</a></h1>
+  <div class="sub">worker sessions {stats['total']} · running {stats['running']} · waiting_approval {stats['waiting_approval']} · idle {stats['idle']} · run pool {runtime_info.get('active_workers', 0)}/{runtime_info.get('pool_size', 0)} · Router {'busy' if runtime_info.get('router_busy') else 'idle'}</div>
+</header>
+<main>
+  <div class="bar">{filter_bar}</div>
+  <div class="bar">当前类型：{profile_text}　<span>单一 Worker 类；桌面是通用的子集，巡查与通用重叠但限制高风险工具。</span></div>
+  {table}
+</main>
+</body></html>"""
+
+
 def render_dashboard(runtime: Runtime, settings: Settings) -> str:
     snapshot = runtime.status()
     metrics = collect(runtime.store)
@@ -186,6 +314,10 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
     events = snapshot.get("recent_events") or snapshot["queued_events"]
     inbox = snapshot.get("inbox") or {}
     outbox = snapshot.get("outbox") or {}
+    runtime_info = snapshot.get("runtime") or {}
+    busy_sessions = set(runtime_info.get("busy_sessions") or [])
+    worker_stats = snapshot.get("worker_stats") or {}
+    workers = snapshot.get("workers") or []
     cards = [
         ("已接收事件", counts["events"], "ok"),
         ("收件箱待处理", inbox.get("queued", counts["queued"]), "warn" if inbox.get("queued") else "muted"),
@@ -193,6 +325,11 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
         ("摘要事件", inbox.get("digested", 0), "muted"),
         ("待投递", outbox.get("pending", counts["pending_messages"]), "warn" if outbox.get("pending") else "muted"),
         ("活跃任务", counts["tasks_active"], "warn"),
+        (
+            "Worker 占用",
+            f"{runtime_info.get('active_workers', 0)}/{runtime_info.get('pool_size', settings.workers)}",
+            "ok" if runtime_info.get("active_workers") else "muted",
+        ),
         ("待审批", counts["pending_approvals"], "warn" if counts["pending_approvals"] else "muted"),
         ("运行次数", f"{metrics['runs']} runs", "muted"),
     ]
@@ -286,6 +423,14 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
         f"死信 <b>{outbox.get('dead', 0)}</b></p>"
     )
 
+    worker_table = _worker_rows(workers, busy_sessions, limit=10)
+    worker_bar = (
+        f"run pool <b>{runtime_info.get('active_workers', 0)}/{runtime_info.get('pool_size', settings.workers)}</b>"
+        f" · Router <b>{'busy' if runtime_info.get('router_busy') else 'idle'}</b>"
+        f" · 运行中 <b>{worker_stats.get('running', 0)}</b>"
+        f" · 等审批 <b>{worker_stats.get('waiting_approval', 0)}</b>"
+        f" · 空闲 <b>{worker_stats.get('idle', 0)}</b>"
+    )
     metrics_html = "".join(
         f'<div class="metric"><div class="value">{value}</div><div class="label">{label}</div></div>'
         for label, value, _ in cards
@@ -320,6 +465,7 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
   .chip.warn {{ color:var(--warn); border-color:#5c4a24; }}
   .chip.bad {{ color:var(--bad); border-color:#5c2a2a; }}
   .chip.muted {{ color:var(--dim); }}
+  .chip.run {{ color:var(--accent); border-color:#2e4a7a; }}
   .actions {{ display:flex; gap:6px; }}
   button {{ background:#222838; color:var(--fg); border:1px solid var(--line); border-radius:7px; padding:5px 11px; cursor:pointer; font-size:12px; }}
   button.approve {{ border-color:#2c6b4e; color:#8ff0c0; }}
@@ -344,12 +490,16 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
 
   <section><h2>收到的事件 / Inbox <a class="more" href="/events">查看全部 →</a></h2>{source_summary}{event_table}</section>
   <section><h2>需要你处理</h2>{approval_table}</section>
+  <section><h2>Workers / 执行会话 <a class="more" href="/workers">查看全部 →</a></h2>
+    <div class="bar">{worker_bar}　<span>Worker 是持久 Session，不是独立进程；类型由任务派生，能力可重叠。</span></div>
+    {worker_table}
+  </section>
   <section><h2>任务</h2>{task_table}</section>
   <section><h2>发件箱 / 投递管理</h2>{outbox_summary}<div class="messages">{message_rows or '<p class="empty">暂无消息。</p>'}</div></section>
 </main>
 <footer>
   自动刷新 3s · <a href="/api/status">/api/status</a> · <a href="/api/metrics">/api/metrics</a> ·
-  webhook: <code>POST /webhook/&lt;source&gt;</code> · <a href="/events">/events 事件流</a> · <a href="/api/inbox">/api/inbox</a> · <a href="/api/outbox">/api/outbox</a> · 页面只在 127.0.0.1 上服务
+  webhook: <code>POST /webhook/&lt;source&gt;</code> · <a href="/events">/events 事件流</a> · <a href="/workers">/workers 执行会话</a> · <a href="/api/inbox">/api/inbox</a> · <a href="/api/outbox">/api/outbox</a> · 页面只在 127.0.0.1 上服务
 </footer>
 </body></html>"""
 
@@ -439,10 +589,31 @@ class DashboardServer:
                         self._html(render_events(runtime.store, status=status, source=source, offset=offset))
                     elif path == "/healthz":
                         self._json({"ok": True, "time": now_iso()})
+                    elif path == "/api/workers":
+                        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                        status = query.get("status", [None])[0] or None
+                        limit = max(1, min(500, int(query.get("limit", ["100"])[0])))
+                        runtime_info = runtime.status().get("runtime") or {}
+                        self._json({
+                            "stats": runtime.store.worker_stats(),
+                            "pool": {
+                                "active_workers": len(runtime_info.get("busy_sessions") or []),
+                                "pool_size": runtime_info.get("pool_size"),
+                                "router_busy": runtime_info.get("router_busy"),
+                            },
+                            "workers": [
+                                _decorate_worker(worker)
+                                for worker in runtime.store.worker_sessions(status=status, limit=limit)
+                            ],
+                        })
                     elif path == "/api/status":
                         self._json(runtime.status())
                     elif path == "/api/metrics":
                         self._json({"summary": summary_lines(runtime.store), "data": collect(runtime.store)})
+                    elif path == "/workers":
+                        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                        status = query.get("status", [None])[0] or None
+                        self._html(render_workers(runtime, status=status))
                     elif path == "/api/events":
                         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
                         status = query.get("status", [None])[0] or None

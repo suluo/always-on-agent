@@ -65,7 +65,7 @@ sips -s format png docs/images/pipeline.svg --out docs/images/pipeline.png
 | `NotificationGate` / `Outbox` | `outbox.py` | 通知预算、去重、低置信度抑制；投递重试 | 生成消息内容 |
 | `Watchdog` | `watchdog.py` | 心跳超时、停滞任务、审批超时；调用 Runtime 的恢复/升级回调 | 执行恢复本身 |
 | `Sandbox` | `sandbox.py` | 目录 jail；文件读写；正则搜索；shell 超时/黑名单 | 容器隔离 |
-| `DashboardServer` | `server.py` | webhook、审批面板、`/events` 事件流水、JSON API | 业务逻辑 |
+| `DashboardServer` | `server.py` | webhook、审批面板、`/events` 事件流水、`/workers` 执行会话、JSON API | 业务逻辑 |
 | `MockLLM` / `DeepSeekMessagesLLM` / `OpenAICompatLLM` | `llm.py` | 同一 `chat()` 接口下的离线策略 / DeepSeek Messages / OpenAI 兼容端点 | 工具执行 |
 | `DesktopChannel` / `LocalEventWatcher` / `watch` | `desktop.py`, `watch.py` | Always-on 品牌弹窗/摘要通知；新文件与磁盘/电量事件；备用面板 | 读取文件内容、自动处置 |
 | `connect` | `connect.py` | 读取本机 DSH profile 的 provider/model 与账号 grant，生成 0600 的 `.env` | 调用模型 |
@@ -182,6 +182,20 @@ def worker_run(session_id, events):
 - **SQLite 单写者**：`Database.tx()` 使用 `BEGIN IMMEDIATE` + 进程内锁；WAL 允许读并发。
 - **停止**：`Runtime.stop()` 设置 stop event、join 后台线程、`shutdown(wait=True)`、关闭数据库。
 
+### Worker 类型与共享能力
+
+当前只有一个 `Worker` 类，类型是在展示/调度层按 Task 派生的：
+
+| Profile | 派生条件 | 工具集合 | 与通用重叠 |
+| --- | --- | --- | --- |
+| `general` | 普通任务 | 全部 14 个工具 | 基准 |
+| `desktop` | `local-files` / `local-system` / `mac:` 线程 | `DESKTOP_TOOLS` 的 5 个工具 | 是，完全子集 |
+| `speculative` | Task `mode=speculative` | 普通线程：与 general 相同的工具定义；`mac:` 线程：桌面 5 工具 | 是，`apply_prod_config` / `schedule_followup` 被策略拦截（桌面任务只涉及后者） |
+
+- 能力重叠不代表可以随意并发：所有 Worker 共享同一个 Sandbox/workspace 和 SQLite；同一文件/命令的并发副作用仍需幂等或外部锁。
+- 每个 Session 独立保存 task、session log、thread 订阅、runs/steps/tokens 与 heartbeat；`/api/workers` 把这些信息连同派生 profile 返回。
+- 真正的多类型 Worker 需要 `WorkerProfile`（模型、提示词、工具白名单、风险策略、环境、并发配额）和 Router 的能力匹配/回退；当前没有持久化 `worker_type` 字段，这是 demo 的简化。
+
 ## 6. 故障矩阵
 
 | 故障 | 检测 | 处理 | 残留风险 |
@@ -240,7 +254,7 @@ def worker_run(session_id, events):
 
 ## 11. 测试策略
 
-42 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
+44 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
 
 - 单元：规则过滤、Inbox 价值评分、摘要合并、Outbox 重试、通知策略、压缩、悬空调用修复、Recall、Watchdog、DSH 凭据解析、Messages 协议转换、本机文件监控、桌面确认弹窗。
 - 集成：真实 Runtime + 沙箱，走完告警 → 审批 → 发布 → 定时复查 → 沉默；审批拒绝；崩溃恢复。

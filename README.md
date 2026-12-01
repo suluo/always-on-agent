@@ -170,6 +170,20 @@ Agent 大部分时间在**休眠**。一个 `Run` 由事件触发：加载会话
 - **Worker** 每个任务一个隔离会话，在自己的上下文里执行工具、发消息、请求审批。某个 Worker 卡住不会阻塞 Router 或别的 Worker。
 - **Thread 订阅直通**：Worker 接手一个 Thread 后，后续事件直接进入该 Worker，不再经过 Router。demo 的 incident 场景里可以看到 `↪ 直通`，这就是论文中 Router 负载下降的来源。
 
+#### Worker 的类型与能力重叠
+
+本实现是“一个 Worker 类 + 按任务派生 profile”，不是独立的 profile 注册表：
+
+| 派生类型 | 触发条件 | 能力 | 特点 |
+| --- | --- | --- | --- |
+| 通用 `general` | 普通任务 | 14 个工具 | 读写、shell、指标、后台任务、发布、审批 |
+| 桌面 `desktop` | `local-files` / `local-system` / `mac:` 线程 | 5 个工具 | 通用能力的子集；不允许 shell 和文件修改 |
+| 巡查 `speculative` | Router 决定 `speculate` | 14 个工具定义 · 2 个受限 | 与通用重叠；禁止 `apply_prod_config` 和 `schedule_followup`；若是 `mac:` 任务则先取桌面 5 工具再叠加巡查限制 |
+
+- 能力重叠是正常的：桌面 Worker 的能力是通用 Worker 的子集；巡查 Worker 与通用共用大部分工具，只靠策略限制高风险动作。
+- 当前没有持久化的 `worker_type` 字段，类型由 task 的 `subject/mode/thread` 派生。要支持真正的多种可配置 Worker（不同模型、提示词、工具白名单、沙箱、并发配额），需要再加一层 `WorkerProfile` 注册表。
+- 面板的 **Workers / 执行会话** 区块和 `/workers` 页会显示每个 Session 的派生类型、能力数量/清单、任务、心跳和 run 占用；`/api/workers` 也可直接取 JSON。
+
 ---
 
 ## 概念 → 代码映射
@@ -259,6 +273,7 @@ always-on-agent/
 ├── tests/test_desktop.py   # 本机监控 + 弹窗审批测试
 ├── tests/test_connect.py   # DSH 连接读取 + Messages 协议测试
 ├── tests/test_migration.py # 旧数据库 schema 迁移测试
+├── tests/test_workers.py   # Worker Session/profile 测试
 ├── tests/test_inbox.py     # 价值过滤 + 摘要合并测试
 ├── pyproject.toml
 └── Makefile
@@ -292,11 +307,13 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 | GET | `/` | 审批面板（只展示需要人处理的内容） |
 | POST | `/webhook/<source>` | 事件入口，202；按 `id` 去重 |
 | POST | `/api/approvals/<id>` | `approve` / `deny`；表单或 JSON |
-| GET | `/api/status` | 任务、审批、消息、事件计数与指标 |
+| GET | `/api/status` | 任务、Worker Session、审批、消息、事件计数与指标 |
 | GET | `/api/metrics` | 运行摘要 + 原始指标 |
 | GET | `/events` | 收到的事件流水：状态/来源筛选、完整内容与 payload、digest 关联 |
 | GET | `/api/events?status=&source=&limit=` | 事件 JSON + inbox stats |
 | GET | `/api/inbox`、`/api/outbox` | 收件箱事件/价值过滤、发件箱摘要/投递状态 |
+| GET | `/workers` | Worker Session 面板：类型、能力、任务、心跳、run 占用 |
+| GET | `/api/workers?status=&limit=` | Worker Session JSON（含派生 profile 与能力） |
 
 服务默认只绑定 `127.0.0.1`，没有鉴权，**只用于本地 demo**。
 
@@ -432,7 +449,7 @@ AOA_LLM=mock python3 -m alwayson demo all --speed 10
 python3 -m unittest discover -s tests -v
 ```
 
-42 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
+44 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
 
 ---
 

@@ -605,6 +605,8 @@ class Runtime:
         snapshot = self.store.status_snapshot()
         snapshot["runtime"] = {
             "busy_sessions": sorted(self._busy_sessions),
+            "active_workers": len(self._busy_sessions),
+            "pool_size": self.settings.workers,
             "router_busy": self._router_busy,
             "started": self._started,
         }
