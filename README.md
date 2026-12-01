@@ -330,9 +330,11 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 | GET | `/workers` | Worker Session 面板：类型、能力、任务、心跳、run 占用 |
 | GET | `/api/workers?status=&limit=` | Worker Session JSON（含派生 profile 与能力） |
 
+![管理后台总览](docs/images/dashboard.png)
+
 管理后台是五个共用同一套响应式暗色控制台的页面：
 
-- `/`：运行总览（统计卡、待审批、Worker、事件、任务、Outbox）
+- `/`：运行总览（顶部实时管线 Event → Inbox → Router → Worker → Outbox → Human，下面是审批、Worker、事件、任务、Outbox）
 - `/inbox`（兼容 `/events`）：事件管理，可筛选、重评、强制唤醒或忽略
 - `/outbox`：消息投递、死信重试，以及待审批的直接交互
 - `/workers`：Worker Session、派生 profile、能力与 run pool

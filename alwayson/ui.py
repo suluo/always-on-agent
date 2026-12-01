@@ -36,6 +36,8 @@ BASE_CSS = """
   --amber: #f1c45b;
   --red: #ff7b7b;
   --purple: #c49bff;
+  --teal: #64d8e8;
+  --orange: #f0a36b;
   --radius: 14px;
 }
 * { box-sizing: border-box; }
@@ -144,6 +146,53 @@ code, .mono { font-family: "SFMono-Regular", Menlo, Consolas, monospace; }
 .notice strong { color: #ffe6ae; font-weight: 600; }
 .notice > span:not(.notice-mark):not(.notice-link) { min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; }
 .notice .notice-link { margin-left: auto; white-space: nowrap; font-size: 11px; color: var(--amber); }
+.flow-board {
+  margin-top: 18px; padding: 17px 17px 14px;
+  border: 1px solid var(--line); border-radius: 16px;
+  background:
+    radial-gradient(700px 180px at 20% 0%, rgba(122, 162, 247, .10), transparent 70%),
+    linear-gradient(160deg, rgba(21, 28, 42, .96), rgba(12, 17, 26, .96));
+}
+.flow-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 13px; }
+.flow-head h2 { margin: 2px 0 0; font-size: 15px; letter-spacing: -.1px; font-weight: 600; }
+.flow-head .flow-sub { color: var(--faint); font-size: 10.5px; margin-top: 3px; }
+.flow-facts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--faint); font-size: 10px; }
+.flow-facts b { color: var(--text); font-weight: 600; }
+.flow-facts .sep { width: 1px; height: 10px; background: var(--line); }
+.flow-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+.flow { display: flex; align-items: stretch; gap: 5px; min-width: 980px; }
+.flow-stage {
+  --tone: var(--blue); flex: 1 1 0; min-width: 142px; padding: 11px 11px 10px;
+  border: 1px solid var(--line); border-top: 2px solid var(--tone); border-radius: 11px;
+  background: rgba(255, 255, 255, .018); color: var(--text); display: block;
+  transition: background .15s ease, transform .15s ease, border-color .15s ease;
+  scroll-snap-align: start;
+}
+.flow-stage:hover { background: rgba(255, 255, 255, .04); transform: translateY(-1px); color: var(--text); }
+.flow-stage.active { background: color-mix(in srgb, var(--tone) 8%, rgba(255, 255, 255, .018)); }
+.flow-stage-top { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 8px; letter-spacing: 1.1px; text-transform: uppercase; }
+.flow-num { color: var(--tone); font-weight: 700; }
+.flow-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--tone); margin-left: auto; opacity: .45; }
+.flow-stage.active .flow-dot { opacity: 1; box-shadow: 0 0 8px var(--tone); }
+.flow-value { margin: 9px 0 1px; font-size: 25px; line-height: 1; font-weight: 650; letter-spacing: -.8px; font-variant-numeric: tabular-nums; }
+.flow-name { color: var(--muted); font-size: 9.5px; }
+.flow-hint { margin-top: 7px; color: var(--faint); font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow-arrow { flex: 0 0 24px; display: grid; place-items: center; color: var(--faint); font-size: 17px; opacity: .55; }
+.flow-loop {
+  margin-top: 11px; padding: 8px 11px; display: flex; align-items: center; gap: 8px;
+  color: var(--faint); font-size: 10px; border: 1px dashed rgba(196, 155, 255, .30);
+  border-radius: 8px; background: rgba(147, 51, 234, .035); flex-wrap: wrap;
+}
+.flow-loop .loop-mark { color: var(--purple); font-size: 14px; line-height: 1; }
+.flow-loop > span:not(.loop-mark):not(.loop-link) {
+  min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; white-space: normal; word-break: break-word;
+}
+.flow-loop .loop-link { margin-left: auto; color: var(--purple); white-space: nowrap; }
+.flow-tone-blue { --tone: var(--blue); }
+.flow-tone-teal { --tone: var(--teal); }
+.flow-tone-orange { --tone: var(--orange); }
+.flow-tone-green { --tone: var(--green); }
+.flow-tone-purple { --tone: var(--purple); }
 .section { margin-top: 26px; }
 .section-head { display: flex; align-items: baseline; gap: 10px; margin: 0 2px 10px; }
 .section-head h2 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 1.1px; text-transform: uppercase; color: var(--muted); }
@@ -256,6 +305,14 @@ td .sub.mono { font-family: "SFMono-Regular", Menlo, monospace; }
 }
 @media (max-width: 900px) {
   .shell { display: block; }
+  .flow { min-width: 0; }
+  .flow-stage { flex: 0 0 158px; scroll-snap-align: start; }
+  .flow-arrow { flex-basis: 18px; }
+  .flow-head { flex-direction: column; gap: 8px; }
+  .flow-loop > span:not(.loop-mark):not(.loop-link) {
+    flex: 1 1 100%; width: 100%; white-space: normal; word-break: break-word;
+  }
+  .flow-loop .loop-link { display: block; width: 100%; margin: 2px 0 0 22px; }
   .sidebar { position: static; height: auto; padding: 14px 16px; gap: 12px; border-right: none; border-bottom: 1px solid var(--line-soft); }
   .nav { flex-direction: row; margin-top: 0; gap: 2px; overflow-x: auto; scrollbar-width: none; }
   .nav::-webkit-scrollbar { display: none; }
@@ -1038,6 +1095,133 @@ def render_runtime(settings: Settings | None = None) -> str:
     )
 
 
+def _compact_number(value) -> str:
+    number = int(value or 0)
+    if number >= 1_000_000:
+        return f"{number / 1_000_000:.1f}m"
+    if number >= 1000:
+        return f"{number / 1000:.1f}k"
+    return str(number)
+
+
+def _flow_board(
+    *,
+    counts: dict,
+    sources: dict,
+    inbox: dict,
+    outbox: dict,
+    worker_stats: dict,
+    runtime_info: dict,
+    metrics: dict,
+    approval_count: int,
+) -> str:
+    active = int(runtime_info.get("active_workers") or 0)
+    pool_size = int(runtime_info.get("pool_size") or 0)
+    waiting = int(worker_stats.get("waiting_approval") or 0)
+    total_workers = int(worker_stats.get("total") or 0)
+    queued = int(inbox.get("queued") or 0)
+    filtered = int(inbox.get("filtered") or 0)
+    digested = int(inbox.get("digested") or 0)
+    pending_out = int(outbox.get("pending") or 0)
+    sent = int(outbox.get("sent") or 0)
+    dead = int(outbox.get("dead") or 0)
+    router_batches = int(metrics.get("router_batches") or 0)
+    router_events = int(metrics.get("router_batch_size") or 0)
+    runs = int(metrics.get("runs") or 0)
+    steps = int(metrics.get("steps") or 0)
+    tokens = _compact_number(metrics.get("tokens") or 0)
+    stages = [
+        (
+            "01",
+            "EVENT",
+            counts.get("events", 0),
+            "received",
+            f"{len(sources)} 个来源",
+            "blue",
+            "/inbox",
+            int(counts.get("events", 0)) > 0,
+        ),
+        (
+            "02",
+            "INBOX",
+            queued,
+            "queued",
+            f"丢弃 {filtered} · 摘要 {digested}",
+            "teal",
+            "/inbox",
+            queued > 0,
+        ),
+        (
+            "03",
+            "ROUTER",
+            router_batches,
+            "batches",
+            f"{router_events} 个事件 · single-flight",
+            "orange",
+            "/runtime",
+            bool(runtime_info.get("router_busy")),
+        ),
+        (
+            "04",
+            "WORKER",
+            f"{active}/{pool_size}",
+            "running / pool",
+            f"{total_workers} 个会话 · {waiting} 等审批",
+            "orange",
+            "/workers",
+            active > 0 or waiting > 0,
+        ),
+        (
+            "05",
+            "OUTBOX",
+            pending_out,
+            "pending",
+            f"已发送 {sent} · 死信 {dead}",
+            "green",
+            "/outbox",
+            pending_out > 0,
+        ),
+        (
+            "06",
+            "HUMAN",
+            approval_count,
+            "approvals",
+            "approve / deny",
+            "purple",
+            "#approvals",
+            approval_count > 0,
+        ),
+    ]
+    cards = []
+    for index, (num, name, value, label, hint, tone, href, is_active) in enumerate(stages):
+        classes = f"flow-stage flow-tone-{tone}" + (" active" if is_active else "")
+        cards.append(
+            f'<a class="{classes}" href="{_esc(href)}">'
+            f'<div class="flow-stage-top"><span class="flow-num">{num}</span><span>{name}</span>'
+            f'<i class="flow-dot"></i></div>'
+            f'<div class="flow-value">{_esc(value)}</div><div class="flow-name">{_esc(label)}</div>'
+            f'<div class="flow-hint">{_esc(hint)}</div></a>'
+        )
+        if index < len(stages) - 1:
+            cards.append('<span class="flow-arrow" aria-hidden="true">→</span>')
+    return (
+        '<section class="flow-board">'
+        '<div class="flow-head"><div><div class="eyebrow">LIVE PIPELINE</div>'
+        '<h2>事件 → Inbox → Router → Worker → Outbox → 人</h2>'
+        '<div class="flow-sub">每个阶段都可以点进去；虚线回馈把人的确认送回 Inbox</div></div>'
+        f'<div class="flow-facts"><span><b>{runs}</b> runs</span><span class="sep"></span>'
+        f'<span><b>{steps}</b> steps</span><span class="sep"></span>'
+        f'<span><b>{tokens}</b> tokens</span></div></div>'
+        '<div class="flow-scroll"><div class="flow">'
+        + "".join(cards)
+        + '</div></div>'
+        '<div class="flow-loop"><span class="loop-mark">↩</span>'
+        '<span>Human 的确认 / 拒绝 / 新指令回到 Inbox，恢复原 Worker Session</span>'
+        '<a class="loop-link" href="/runtime">看交互图 →</a></div>'
+        '</section>'
+    )
+
+
 def render_dashboard(runtime: Runtime, settings: Settings) -> str:
     snapshot = runtime.status()
     metrics = collect(runtime.store)
@@ -1057,22 +1241,15 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
     pool_size = int(runtime_info.get("pool_size") or 0)
     pending_approvals = len(approvals)
 
-    queue_hint = (
-        f"规则丢弃 {inbox.get('filtered_rule', 0)} · 价值丢弃 {inbox.get('filtered_value', 0)}"
-    )
-    worker_hint = (
-        f"运行中 {active}/{pool_size} · 等审批 {worker_stats.get('waiting_approval', 0)}"
-    )
-    outbox_hint = f"已发送 {outbox.get('sent', 0)}"
-    run_hint = f"步数 {metrics['steps']} · tokens≈{metrics['tokens']}"
-    stats = (
-        f'<div class="stat-grid">'
-        f'{_stat("收到事件", counts["events"], f"{len(sources)} 个来源", "blue")}'
-        f'{_stat("待处理", inbox.get("queued", counts["queued"]), queue_hint, "amber")}'
-        f'{_stat("Worker 会话", worker_stats.get("total", 0), worker_hint, "green")}'
-        f'{_stat("待审批", counts["pending_approvals"], "高风险操作暂停", "purple")}'
-        f'{_stat("待投递", outbox.get("pending", counts["pending_messages"]), outbox_hint, "cyan")}'
-        f'{_stat("运行次数", metrics["runs"], run_hint, "muted")}</div>'
+    flow = _flow_board(
+        counts=counts,
+        sources=sources,
+        inbox=inbox,
+        outbox=outbox,
+        worker_stats=worker_stats,
+        runtime_info=runtime_info,
+        metrics=metrics,
+        approval_count=pending_approvals,
     )
     strip = (
         f'<div class="strip"><span class="dot"></span><span>Runtime online</span>'
@@ -1115,7 +1292,7 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
         f'<div class="panel">{_message_panel(messages, outbox)}</div></section>'
     )
     body = (
-        stats
+        flow
         + strip
         + notice
         + approval_section
