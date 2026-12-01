@@ -86,6 +86,23 @@ class InboxTest(unittest.TestCase):
         self.assertEqual(dropped["filter_stage"], "value")
         self.assertGreater(dropped["value_score"], 0)  # score is retained for inspection
 
+    def test_manual_event_actions_requeue_wake_and_ignore(self) -> None:
+        event = self.add(source="im", kind="message", thread_key="im:x", text="李四 joined the channel")
+        self.inbox.triage(event)
+        self.assertEqual(self.store.get_event(event["id"])["status"], "filtered")
+
+        self.assertTrue(self.store.manual_requeue_event(event["id"], force_wake=True))
+        woken = self.store.get_event(event["id"])
+        self.assertEqual(woken["status"], "queued")
+        self.assertEqual(woken["value_score"], 1.0)
+        self.assertGreaterEqual(woken["attempts"], 1)
+        self.assertEqual(woken["value_reason"], "manual:wake")
+
+        self.assertTrue(self.store.manual_ignore_event(event["id"], "UI 忽略"))
+        ignored = self.store.get_event(event["id"])
+        self.assertEqual(ignored["status"], "ignored")
+        self.assertEqual(ignored["filter_stage"], "manual")
+
     def test_event_ledger_filters_by_status_and_counts_sources(self) -> None:
         digested = self.add(
             source="mac",

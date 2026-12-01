@@ -13,6 +13,7 @@ import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from .config import Settings
 from .console import Console
@@ -20,7 +21,14 @@ from .demo.world import DemoWorld
 from .metrics import collect
 from .metrics import lines as summary_lines
 from .runtime import Runtime
-from .ui import _decorate_worker, render_dashboard, render_events, render_workers
+from .ui import (
+    _decorate_worker,
+    render_dashboard,
+    render_events,
+    render_outbox,
+    render_runtime,
+    render_workers,
+)
 from .util import now_iso
 
 MAX_BODY = 1_000_000
@@ -100,7 +108,7 @@ class DashboardServer:
                 try:
                     if path == "/":
                         self._html(render_dashboard(runtime, settings))
-                    elif path == "/events":
+                    elif path in ("/inbox", "/events"):
                         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
                         status = query.get("status", [None])[0] or None
                         source = query.get("source", [None])[0] or None
@@ -109,6 +117,18 @@ class DashboardServer:
                         except (TypeError, ValueError):
                             offset = 0
                         self._html(render_events(runtime.store, settings=settings, status=status, source=source, offset=offset))
+                    elif path == "/outbox":
+                        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                        status = query.get("status", [None])[0] or None
+                        self._html(render_outbox(runtime.store, settings=settings, status=status))
+                    elif path == "/runtime":
+                        self._html(render_runtime(settings))
+                    elif path == "/assets/runtime.png" or path == "/assets/runtime-interaction.png":
+                        asset = (Path(__file__).resolve().parents[1] / "docs" / "images" / path.rsplit("/", 1)[-1])
+                        if asset.exists():
+                            self._send(200, asset.read_bytes(), "image/png")
+                        else:
+                            self._json({"error": "asset not found"}, 404)
                     elif path == "/healthz":
                         self._json({"ok": True, "time": now_iso()})
                     elif path == "/api/workers":
@@ -153,9 +173,18 @@ class DashboardServer:
                             "events": runtime.store.recent_events(50),
                         })
                     elif path == "/api/outbox":
+                        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                        status = query.get("status", [None])[0] or None
+                        kind = query.get("kind", [None])[0] or None
+                        try:
+                            limit = max(1, min(200, int(query.get("limit", ["50"])[0])))
+                        except (TypeError, ValueError):
+                            limit = 50
                         self._json({
                             "stats": runtime.store.outbox_stats(),
-                            "messages": runtime.store.recent_messages(50),
+                            "messages": runtime.store.list_messages(
+                                status=status, kind=kind, limit=limit
+                            ),
                         })
                     elif path.startswith("/api/approvals/"):
                         approval_id = path.rsplit("/", 1)[-1]
@@ -182,6 +211,41 @@ class DashboardServer:
                             return
                         result = runtime.ingest_webhook(source, data)
                         self._json(result, 202)
+                    elif path.startswith("/api/inbox/") or path.startswith("/api/outbox/"):
+                        parts = path.strip("/").split("/")
+                        is_form = (self.headers.get("Content-Type") or "").startswith(
+                            "application/x-www-form-urlencoded"
+                        )
+                        if len(parts) == 4 and parts[0] == "api":
+                            resource, item_id, action = parts[1], parts[2], parts[3]
+                            if resource == "inbox" and action in ("wake", "requeue", "ignore"):
+                                event = runtime.store.get_event(item_id)
+                                if not event:
+                                    self._json({"error": "event not found"}, 404)
+                                    return
+                                if action == "wake":
+                                    changed = runtime.store.manual_requeue_event(item_id, force_wake=True)
+                                elif action == "requeue":
+                                    changed = runtime.store.manual_requeue_event(item_id, force_wake=False)
+                                else:
+                                    changed = runtime.store.manual_ignore_event(item_id, "manual:UI ignore")
+                                if not changed:
+                                    self._json({"error": "event is not in a manageable state"}, 409)
+                                    return
+                                if is_form:
+                                    self._redirect("/inbox")
+                                else:
+                                    self._json({"ok": True, "event_id": item_id, "action": action})
+                                return
+                            if resource == "outbox" and action == "retry":
+                                if not runtime.store.retry_message(item_id):
+                                    self._json({"error": "message is not a dead letter"}, 409)
+                                    return
+                                if is_form:
+                                    self._redirect("/outbox")
+                                else:
+                                    self._json({"ok": True, "message_id": item_id, "action": "retry"})
+                                return
                     elif path.startswith("/api/approvals/"):
                         approval_id = path.rsplit("/", 1)[-1]
                         decision = str(data.get("decision") or "").lower()
@@ -196,7 +260,8 @@ class DashboardServer:
                             note=str(data.get("note") or ""),
                         )
                         if (self.headers.get("Content-Type") or "").startswith("application/x-www-form-urlencoded"):
-                            self._redirect("/")
+                            referer = self.headers.get("Referer") or ""
+                            self._redirect("/outbox" if "/outbox" in referer else "/")
                         else:
                             self._json({"ok": True, "approved": approved, "event_id": result.get("event_id")})
                     else:

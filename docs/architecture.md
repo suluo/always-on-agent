@@ -14,7 +14,11 @@
 
 ![Runtime 运行架构](images/runtime.png)
 
-**图 3 · Runtime 运行架构。** 本机进程内部的 5 个后台循环、Router 单飞、run pool（Router + Worker 共用）、worker 类型、Outbox 投递与 SQLite 持久状态；虚线是审批/摘要/监督回馈。三张图都是根据公开架构与代码重绘的独立实现示意，不是原图复制。
+**图 3 · Runtime 运行架构。** 本机进程内部的 5 个后台循环、Router 单飞、run pool（Router + Worker 共用）、worker 类型、Outbox 投递与 SQLite 持久状态；虚线是审批/摘要/监督回馈。
+
+![Runtime 交互图](images/runtime-interaction.png)
+
+**图 4 · Runtime 交互图。** 一次事件如何经过 Inbox → Pump → Router → Worker → Outbox → Human，以及审批结果如何作为新事件回到同一 Session、开始下一轮。四张图都是根据公开架构与代码重绘的独立实现示意，不是原图复制。
 
 图示为手绘 SVG，源文件在 [`docs/diagrams/generate.py`](diagrams/generate.py) 与 [`docs/images/`](images/)；重新生成：
 
@@ -23,13 +27,14 @@ python3 docs/diagrams/generate.py
 sips -s format png docs/images/architecture.svg --out docs/images/architecture.png
 sips -s format png docs/images/pipeline.svg --out docs/images/pipeline.png
 sips -s format png docs/images/runtime.svg --out docs/images/runtime.png
+sips -s format png docs/images/runtime-interaction.svg --out docs/images/runtime-interaction.png
 ```
 
 `SVG` 是可编辑源文件；`PNG` 用于 GitHub README 与常规 Markdown 预览。非 macOS 环境可用任意 SVG 渲染器替代 `sips`。
 
 ## 参考架构映射
 
-三张图把两篇公开设计中的概念映射到本实现。这里按能力并排对照，不复制原文图表：
+四张图把两篇公开设计中的概念映射到本实现。这里按能力并排对照，不复制原文图表：
 
 | 关注点 | Anthropic《Building always-on agents》 | DeepSeek Harness《Super-agent》 | 本实现 |
 | --- | --- | --- | --- |
@@ -70,7 +75,7 @@ sips -s format png docs/images/runtime.svg --out docs/images/runtime.png
 | `NotificationGate` / `Outbox` | `outbox.py` | 通知预算、去重、低置信度抑制；投递重试 | 生成消息内容 |
 | `Watchdog` | `watchdog.py` | 心跳超时、停滞任务、审批超时；调用 Runtime 的恢复/升级回调 | 执行恢复本身 |
 | `Sandbox` | `sandbox.py` | 目录 jail；文件读写；正则搜索；shell 超时/黑名单 | 容器隔离 |
-| `DashboardServer` | `server.py` | webhook、审批面板、`/events` 事件流水、`/workers` 执行会话、JSON API | 业务逻辑 |
+| `DashboardServer` | `server.py` | webhook、审批面板、`/inbox` 事件管理、`/outbox` 投递与交互、`/workers`、`/runtime`、JSON API | 业务逻辑 |
 | `MockLLM` / `DeepSeekMessagesLLM` / `OpenAICompatLLM` | `llm.py` | 同一 `chat()` 接口下的离线策略 / DeepSeek Messages / OpenAI 兼容端点 | 工具执行 |
 | `DesktopChannel` / `LocalEventWatcher` / `watch` | `desktop.py`, `watch.py` | Always-on 品牌弹窗/摘要通知；新文件与磁盘/电量事件；备用面板 | 读取文件内容、自动处置 |
 | `connect` | `connect.py` | 读取本机 DSH profile 的 provider/model 与账号 grant，生成 0600 的 `.env` | 调用模型 |
@@ -259,7 +264,7 @@ def worker_run(session_id, events):
 
 ## 11. 测试策略
 
-44 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
+46 个测试全部使用离线 Mock / 临时 SQLite / 假 DSH 文件，不依赖网络和外部服务：
 
 - 单元：规则过滤、Inbox 价值评分、摘要合并、Outbox 重试、通知策略、压缩、悬空调用修复、Recall、Watchdog、DSH 凭据解析、Messages 协议转换、本机文件监控、桌面确认弹窗。
 - 集成：真实 Runtime + 沙箱，走完告警 → 审批 → 发布 → 定时复查 → 沉默；审批拒绝；崩溃恢复。

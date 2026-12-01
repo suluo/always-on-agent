@@ -192,6 +192,31 @@ td .sub.mono { font-family: "SFMono-Regular", Menlo, monospace; }
 .pager { display: flex; align-items: center; gap: 14px; padding: 11px 14px; border-top: 1px solid var(--line); color: var(--faint); font-size: 10.5px; }
 .pager .next { margin-left: auto; }
 .actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.row-actions { display: flex; gap: 4px; flex-wrap: nowrap; align-items: center; white-space: nowrap; }
+.row-actions .btn { padding: 3px 6px; font-size: 9px; }
+.row-actions form { margin: 0; }
+.btn.wake { color: var(--amber); border-color: rgba(241, 196, 91, .28); background: rgba(241, 196, 91, .05); }
+.action-note { padding: 9px 14px; color: var(--faint); font-size: 10.5px; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, .012); }
+.action-note b { color: var(--muted); font-weight: 550; }
+.outbox-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
+.outbox-card { border: 1px solid var(--line); background: var(--panel-2); border-radius: 10px; padding: 12px; }
+.outbox-card.wide { grid-column: 1 / -1; }
+.outbox-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 7px; color: var(--faint); font-size: 10px; }
+.outbox-text { color: var(--text); font-size: 12px; line-height: 1.55; }
+.outbox-meta { color: var(--faint); font-size: 10px; margin-top: 7px; }
+.outbox-card .actions { margin-top: 9px; }
+.diagram-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px; overflow: auto; }
+.diagram-card img { display: block; width: 100%; height: auto; border-radius: 9px; }
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 14px; }
+.step { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 11px 12px; }
+.step b { display: block; color: var(--blue); font-size: 10px; letter-spacing: 1px; margin-bottom: 3px; }
+.step span { color: var(--muted); font-size: 11px; }
+.event-cards { display: none; }
+.event-card { border: 1px solid var(--line); background: var(--panel-2); border-radius: 10px; padding: 12px; }
+.event-card-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--faint); font-size: 9.5px; margin-bottom: 7px; }
+.event-card-text { color: var(--text); font-size: 12px; line-height: 1.55; }
+.event-card-meta { color: var(--faint); font-size: 10px; margin: 6px 0 8px; }
+.event-card .detail { margin-top: 8px; }
 .approval-cards { display: none; }
 .approval-card { border: 1px solid var(--line); background: var(--panel-2); border-radius: 10px; padding: 12px; }
 .approval-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
@@ -226,12 +251,15 @@ td .sub.mono { font-family: "SFMono-Regular", Menlo, monospace; }
 @media (max-width: 1240px) {
   .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .two-col { grid-template-columns: minmax(0, 1fr); }
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .outbox-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 900px) {
   .shell { display: block; }
   .sidebar { position: static; height: auto; padding: 14px 16px; gap: 12px; border-right: none; border-bottom: 1px solid var(--line-soft); }
-  .nav { flex-direction: row; margin-top: 0; gap: 5px; overflow-x: auto; }
-  .nav-link { flex: 0 0 auto; }
+  .nav { flex-direction: row; margin-top: 0; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav-link { flex: 0 0 auto; padding: 8px 7px; font-size: 12px; }
   .nav-link small { display: none; }
   .nav-label, .sidebar-foot { display: none; }
   .topbar { padding: 15px 18px; position: static; }
@@ -251,6 +279,9 @@ td .sub.mono { font-family: "SFMono-Regular", Menlo, monospace; }
 @media (max-width: 700px) {
   .approval-cards { display: flex; flex-direction: column; gap: 9px; padding: 12px; }
   .approval-table-wrap { display: none; }
+  .event-cards { display: flex; flex-direction: column; gap: 9px; padding: 12px; }
+  .event-table-wrap { display: none; }
+  .steps { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {
   .stat-grid, .four { grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -430,8 +461,10 @@ def _page_shell(
 ) -> str:
     nav_items = [
         ("overview", "总览", "/", "OVERVIEW"),
-        ("events", "事件流", "/events", "INBOX"),
+        ("inbox", "Inbox", "/inbox", "EVENTS"),
+        ("outbox", "Outbox", "/outbox", "DELIVERY"),
         ("workers", "Workers", "/workers", "EXECUTION"),
+        ("runtime", "运行图", "/runtime", "DIAGRAM"),
     ]
     nav_parts = []
     for key, label, href, tag in nav_items:
@@ -457,9 +490,13 @@ def _page_shell(
             "{return;}if(document.querySelector('details[open],input:focus,textarea:focus,select:focus'))"
             "{return;}location.reload();},delay);})();</script>"
         )
-    eyebrow = {"overview": "CONTROL PLANE", "events": "INBOX", "workers": "EXECUTION"}.get(
-        active, "CONSOLE"
-    )
+    eyebrow = {
+        "overview": "CONTROL PLANE",
+        "inbox": "INBOX / EVENT MANAGEMENT",
+        "outbox": "OUTBOX / USER INTERACTION",
+        "workers": "EXECUTION",
+        "runtime": "RUNTIME",
+    }.get(active, "CONSOLE")
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -498,7 +535,7 @@ def _page_shell(
     <div class="content">{body}</div>
     <footer class="footer">
       <span>alwayson · local operations console · 127.0.0.1 only</span>
-      <span><a href="/events">事件流</a> · <a href="/workers">Workers</a> · <a href="/api/metrics">metrics</a> · <a href="/api/outbox">outbox</a></span>
+      <span><a href="/inbox">Inbox</a> · <a href="/outbox">Outbox</a> · <a href="/workers">Workers</a> · <a href="/runtime">运行图</a> · <a href="/api/metrics">metrics</a></span>
     </footer>
   </main>
 </div>{refresh_script}</body></html>"""
@@ -569,6 +606,35 @@ def _worker_table(workers: list[dict], busy_sessions: set[str], *, limit: int = 
     )
 
 
+def _inbox_actions(event: dict) -> str:
+    event_id = event["id"]
+    status = event.get("status")
+    forms = []
+    if status in ("filtered", "digested", "ignored", "failed", "dead"):
+        forms.append(
+            f'<form method="post" action="/api/inbox/{_esc(event_id)}/requeue">'
+            f'<button class="btn" title="重新走规则和价值评分">重评</button></form>'
+        )
+        forms.append(
+            f'<form method="post" action="/api/inbox/{_esc(event_id)}/wake">'
+            f'<button class="btn wake" title="跳过过滤，强制进入 Router">唤醒</button></form>'
+        )
+        forms.append(
+            f'<form method="post" action="/api/inbox/{_esc(event_id)}/ignore">'
+            f'<button class="btn" title="标记为人工忽略">忽略</button></form>'
+        )
+    elif status == "queued":
+        forms.append(
+            f'<form method="post" action="/api/inbox/{_esc(event_id)}/ignore">'
+            f'<button class="btn" title="标记为人工忽略">忽略</button></form>'
+        )
+    elif status in ("claimed", "running"):
+        return '<span class="small">处理中</span>'
+    else:
+        return '<span class="small">—</span>'
+    return '<div class="row-actions">' + "".join(forms) + "</div>"
+
+
 def _event_rows(events: list[dict], *, compact: bool = False) -> list[str]:
     rows = []
     for event in events:
@@ -599,22 +665,48 @@ def _event_rows(events: list[dict], *, compact: bool = False) -> list[str]:
                   <td><span class="small">{_esc(event.get('thread_key') or '-')}</span><span class="sub">{_esc(event.get('subject') or '-')}</span></td>
                   <td><span class="val">{score:.2f}</span><span class="sub">{_esc(clip(reason, 60))}</span></td>
                   <td><span class="text">{_esc(clip(event.get('text') or '', 220))}</span>{details}</td>
+                  <td>{_inbox_actions(event)}</td>
                 </tr>"""
             )
     return rows
 
 
+def _event_card(event: dict) -> str:
+    score = float(event.get("value_score") or 0)
+    reason = event.get("value_reason") or event.get("filter_reason") or ""
+    payload = uj(event.get("payload"), {}) or {}
+    detail = (
+        f'<details class="detail"><summary>详情</summary>'
+        f"<pre>{_esc(event.get('text') or '')}\n\n{_esc(json.dumps(payload, ensure_ascii=False, indent=2))}</pre>"
+        f'<div class="kv">id {_esc(event.get("id"))} · digest {_esc(event.get("digest_id") or "-")}</div></details>'
+    )
+    return f"""<article class="event-card">
+      <div class="event-card-head">{_status_chip(event.get('status'))}
+        <span>{_esc(event.get('source') or '-')}</span><span>·</span>
+        <span>{_esc(event.get('kind') or '-')}</span><span>·</span>
+        <span>{_local_time(event.get('created_at'))}</span></div>
+      <div class="event-card-text">{_esc(clip(event.get('text') or '', 240))}</div>
+      <div class="event-card-meta"><span class="val">{score:.2f}</span> · {_esc(clip(reason, 80))}</div>
+      {_inbox_actions(event)}
+      {detail}
+    </article>"""
+
+
 def _event_table(events: list[dict], *, compact: bool = False) -> str:
-    headers = (
-        ["时间", "状态", "来源", "价值", "内容"]
-        if compact
-        else ["时间 / 来源", "状态 / 类型", "线程 / 主题", "价值 / 原因", "内容"]
+    rows = _event_rows(events, compact=compact)
+    if not rows:
+        return _empty("还没有收到事件", "Webhook、文件监控、系统告警和审批结果都会出现在这里。")
+    if compact:
+        return _table(
+            ["时间", "状态", "来源", "价值", "内容"],
+            rows,
+        )
+    cards = '<div class="event-cards">' + "".join(_event_card(event) for event in events) + "</div>"
+    table = _table(
+        ["时间 / 来源", "状态 / 类型", "线程 / 主题", "价值 / 原因", "内容", "操作"],
+        rows,
     )
-    return _table(
-        headers,
-        _event_rows(events, compact=compact),
-        empty=_empty("还没有收到事件", "Webhook、文件监控、系统告警和审批结果都会出现在这里。"),
-    )
+    return cards + f'<div class="event-table-wrap">{table}</div>'
 
 
 def _approval_table(approvals: list[dict]) -> str:
@@ -708,7 +800,7 @@ def _events_url(status: str | None, source: str | None, offset: int = 0) -> str:
         params["source"] = source
     if offset:
         params["offset"] = str(offset)
-    return "/events" + (("?" + urllib.parse.urlencode(params)) if params else "")
+    return "/inbox" + (("?" + urllib.parse.urlencode(params)) if params else "")
 
 
 def render_events(
@@ -771,12 +863,14 @@ def render_events(
         f'{_stat("已过滤", stats["filtered"], "规则 + 价值评分", "muted")}'
         f'{_stat("已摘要", stats["digested"], "未唤醒模型", "cyan")}</div>'
         f'<section class="section"><div class="panel">{filters}'
+        f'<div class="action-note">管理动作：<b>重评</b>会重新走规则/价值过滤；'
+        f'<b>唤醒</b>会跳过过滤，强制创建新的 Router/Worker 运行；<b>忽略</b>只做审计，不唤醒模型。</div>'
         f'{_event_table(events)} {pager}</div></section>'
     )
     return _page_shell(
-        title="事件流",
-        subtitle="每个事件的值班记录：规则过滤、价值评分、摘要合并与最终去向",
-        active="events",
+        title="Inbox · 事件管理",
+        subtitle="规则、价值评分、摘要与手动处置；终态事件可重评、强制唤醒或忽略",
+        active="inbox",
         body=body,
         settings=settings,
     )
@@ -831,6 +925,114 @@ def render_workers(
         title="Workers",
         subtitle="执行会话、能力 profile、任务、心跳与 run pool 占用",
         active="workers",
+        body=body,
+        settings=settings,
+    )
+
+
+def _outbox_url(status: str | None) -> str:
+    return "/outbox" + (f"?status={urllib.parse.quote(status)}" if status else "")
+
+
+def _message_card(msg: dict) -> str:
+    kind = _MESSAGE_KINDS.get(msg.get("msg_kind") or "", msg.get("msg_kind") or "-")
+    retry = ""
+    if msg.get("status") == "dead":
+        retry = (
+            f'<div class="actions"><form method="post" action="/api/outbox/{_esc(msg["id"])}/retry">'
+            f'<button class="btn wake">重试投递</button></form></div>'
+        )
+    error = (
+        f'<div class="outbox-meta">错误：{_esc(clip(msg.get("error") or "", 180))}</div>'
+        if msg.get("error")
+        else ""
+    )
+    return f"""<article class="outbox-card">
+      <div class="outbox-head">{_status_chip(msg.get('status'))}
+        <span>{_esc(kind)}</span><span>·</span><span>{_esc(msg.get('channel'))}</span>
+        <span>·</span><span>priority {int(msg.get('priority') or 0)}</span>
+        <span>·</span><span>{_local_time(msg.get('created_at'))}</span></div>
+      <div class="outbox-text">{_esc(msg.get('text') or '')}</div>
+      <div class="outbox-meta">{_esc(msg.get('id'))} · attempts {int(msg.get('attempts') or 0)}</div>
+      {error}{retry}
+    </article>"""
+
+
+def render_outbox(store, *, settings: Settings | None = None, status: str | None = None) -> str:
+    stats = store.outbox_stats()
+    messages = store.list_messages(status=status, limit=100)
+    total = store.count_messages_matching(status=status)
+    approvals = store.pending_approvals()
+
+    def chip(label: str, value: str | None) -> str:
+        count = stats.get(value or "", stats["total"])
+        return f'<a class="chip{" on" if status == value else ""}" href="{_esc(_outbox_url(value))}">{_esc(label)} {count}</a>'
+
+    filters = (
+        '<div class="filters"><div class="filter-group"><span class="filter-label">投递状态</span>'
+        + chip("全部", None)
+        + chip("待投递", "pending")
+        + chip("投递中", "sending")
+        + chip("已发送", "sent")
+        + chip("死信", "dead")
+        + "</div></div>"
+    )
+    approval_panel = _approval_table(approvals)
+    messages_panel = (
+        '<div class="outbox-grid">' + "".join(_message_card(msg) for msg in messages) + "</div>"
+        if messages
+        else _empty("没有匹配的消息", "审批卡、报告、摘要和死信会出现在这里。")
+    )
+    body = (
+        f'<div class="stat-grid four">'
+        f'{_stat("消息总数", stats["total"], "Outbox 持久队列", "blue")}'
+        f'{_stat("待投递", stats["pending"], "Dispatcher 将按优先级投递", "amber")}'
+        f'{_stat("已发送", stats["sent"], "已到达通道", "green")}'
+        f'{_stat("死信", stats["dead"], "可手动重试", "red")}</div>'
+        f'<section class="section" id="approvals">'
+        f'{_section_head("需要你回复", count=len(approvals), hint="Agent 的高风险操作在等你")}'
+        f'<div class="panel">{approval_panel}</div></section>'
+        f'<section class="section">'
+        f'{_section_head("消息投递 / Outbox", count=total, hint="按优先级、去重和重试策略投递")}'
+        f'<div class="panel">{filters}'
+        f'<div class="action-note">审批卡会先在这里出现；批准/拒绝会恢复原 Worker Session。'
+        f'死信可以手动重试，重试后进入 Dispatcher 队列。</div>'
+        f'{messages_panel}</div></section>'
+    )
+    return _page_shell(
+        title="Outbox · 用户交互",
+        subtitle="Agent 对人的出口：审批卡、报告、摘要、投递重试",
+        active="outbox",
+        body=body,
+        settings=settings,
+    )
+
+
+def render_runtime(settings: Settings | None = None) -> str:
+    body = (
+        '<section class="section">'
+        + _section_head("运行交互图", hint="event → inbox → run → outbox → human")
+        + '<div class="diagram-card"><img src="/assets/runtime-interaction.png" '
+        'alt="Runtime interaction sequence diagram"></div>'
+        '</section>'
+        '<div class="steps">'
+        '<div class="step"><b>01 / EVENT</b><span>Webhook、文件、定时器或审批结果进入 Inbox。</span></div>'
+        '<div class="step"><b>02 / INBOX</b><span>规则 + 价值评分 + 去抖；drop / digest / wake。</span></div>'
+        '<div class="step"><b>03 / ROUTER</b><span>批处理决策，创建 Task + Worker Session。</span></div>'
+        '<div class="step"><b>04 / WORKER</b><span>独立 ReAct 循环，工具、沙箱、session log。</span></div>'
+        '<div class="step"><b>05 / APPROVAL</b><span>高风险工具挂起，审批卡进入 Outbox。</span></div>'
+        '<div class="step"><b>06 / OUTBOX</b><span>优先级、去重、重试，投递到弹窗/面板。</span></div>'
+        '<div class="step"><b>07 / HUMAN</b><span>确认/取消；结果作为新事件恢复会话。</span></div>'
+        '<div class="step"><b>08 / LOOP</b><span>Timer、后台任务、Watchdog 继续把事件送回 Inbox。</span></div>'
+        '</div>'
+        '<section class="section"><div class="action-note">完整架构图：'
+        '<a href="/assets/runtime.png">Runtime 运行架构 PNG</a> · '
+        '<a href="https://github.com/suluo/always-on-agent/blob/main/docs/architecture.md">设计文档</a></div></section>'
+    )
+    return _page_shell(
+        title="运行交互图",
+        subtitle="从外部事件到 Worker 执行、Outbox 投递与人工回馈的完整时序",
+        active="runtime",
         body=body,
         settings=settings,
     )
@@ -899,7 +1101,7 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
     )
     events_section = (
         f'<section class="section">'
-        f'{_section_head("收到的事件 / Inbox", count=counts["events"], href="/events", hint="价值过滤后的真实去向")}'
+        f'{_section_head("收到的事件 / Inbox", count=counts["events"], href="/inbox", hint="价值过滤后的真实去向")}'
         f'<div class="panel">{_event_table(events[:10], compact=True)}</div></section>'
     )
     tasks_section = (
@@ -909,7 +1111,7 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
     )
     outbox_section = (
         f'<section class="section">'
-        f'{_section_head("发件箱", count=outbox.get("pending", 0), hint="审批优先 · 摘要合并")}'
+        f'{_section_head("发件箱 / Outbox", count=outbox.get("pending", 0), href="/outbox", hint="审批优先 · 摘要合并")}'
         f'<div class="panel">{_message_panel(messages, outbox)}</div></section>'
     )
     body = (
@@ -932,3 +1134,6 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
         settings=settings,
         refresh=3,
     )
+
+
+render_inbox = render_events

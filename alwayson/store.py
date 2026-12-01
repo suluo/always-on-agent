@@ -222,6 +222,42 @@ class Store:
             (later_iso(delay), session_id, task_id, event_id),
         )
 
+    def manual_requeue_event(self, event_id: str, *, force_wake: bool = False) -> bool:
+        """Re-admit a terminal/non-routed event from the Inbox UI.
+
+        force_wake skips both filters and the value budget for an explicit human
+        escalation. Normal requeue resets triage so rules/value scores run again.
+        """
+        now = now_iso()
+        if force_wake:
+            changed = self.db.x(
+                """UPDATE events SET status='queued', claimed_at=NULL, finished_at=NULL,
+                       available_at=?, attempts=MAX(attempts, 1), triaged_at=?,
+                       value_score=1.0, value_reason='manual:wake',
+                       filter_stage=NULL, filter_reason=NULL, digest_id=NULL
+                   WHERE id=? AND status IN ('filtered','digested','ignored','failed','dead')""",
+                (now, now, event_id),
+            )
+        else:
+            changed = self.db.x(
+                """UPDATE events SET status='queued', claimed_at=NULL, finished_at=NULL,
+                       available_at=?, attempts=0, triaged_at=NULL,
+                       value_score=NULL, value_reason=NULL,
+                       filter_stage=NULL, filter_reason=NULL, digest_id=NULL
+                   WHERE id=? AND status IN ('filtered','digested','ignored','failed','dead')""",
+                (now, event_id),
+            )
+        return changed > 0
+
+    def manual_ignore_event(self, event_id: str, reason: str = "manual ignore") -> bool:
+        changed = self.db.x(
+            """UPDATE events SET status='ignored', filter_stage='manual', filter_reason=?,
+                   finished_at=?, claimed_at=NULL
+               WHERE id=? AND status IN ('queued','filtered','digested','ignored','failed','dead')""",
+            (reason[:600], now_iso(), event_id),
+        )
+        return changed > 0
+
     def events_for_session(self, session_id: str) -> list[dict]:
         return self.db.q(
             "SELECT * FROM events WHERE session_id=? AND status='queued' ORDER BY created_at",
@@ -760,6 +796,44 @@ class Store:
 
     def recent_messages(self, limit: int = 12) -> list[dict]:
         return self.db.q("SELECT * FROM outbox ORDER BY created_at DESC LIMIT ?", (limit,))
+
+    def list_messages(
+        self,
+        *,
+        status: str | None = None,
+        kind: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[dict]:
+        conditions: list[str] = []
+        params: list[Any] = []
+        for column, value in (("status", status), ("msg_kind", kind)):
+            if value:
+                conditions.append(f"{column}=?")
+                params.append(value)
+        where = f" WHERE {' AND '.join(conditions)}" if conditions else ""
+        return self.db.q(
+            f"SELECT * FROM outbox{where} ORDER BY created_at DESC LIMIT ? OFFSET ?",
+            (*params, max(1, min(500, limit)), max(0, offset)),
+        )
+
+    def count_messages_matching(self, *, status: str | None = None, kind: str | None = None) -> int:
+        conditions: list[str] = []
+        params: list[Any] = []
+        for column, value in (("status", status), ("msg_kind", kind)):
+            if value:
+                conditions.append(f"{column}=?")
+                params.append(value)
+        where = f" WHERE {' AND '.join(conditions)}" if conditions else ""
+        return int(self.db.scalar(f"SELECT COUNT(*) FROM outbox{where}", params))
+
+    def retry_message(self, message_id: str) -> bool:
+        changed = self.db.x(
+            """UPDATE outbox SET status='pending', attempts=0, available_at=?, error=NULL,
+                   sent_at=NULL WHERE id=? AND status='dead'""",
+            (now_iso(), message_id),
+        )
+        return changed > 0
 
     def sent_messages_for_task(self, task_id: str, limit: int = 5) -> list[dict]:
         return self.db.q(

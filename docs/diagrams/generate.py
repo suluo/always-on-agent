@@ -7,6 +7,7 @@ The images are hand-drawn SVG (no external renderer at runtime). Regenerate with
     sips -s format png docs/images/architecture.svg --out docs/images/architecture.png
     sips -s format png docs/images/pipeline.svg --out docs/images/pipeline.png
     sips -s format png docs/images/runtime.svg --out docs/images/runtime.png
+    sips -s format png docs/images/runtime-interaction.svg --out docs/images/runtime-interaction.png
 """
 from __future__ import annotations
 
@@ -578,8 +579,116 @@ def build_runtime() -> None:
     svg.save(Path(__file__).resolve().parents[1] / "images" / "runtime.svg")
 
 
+
+
+# ---------------------------------------------------------------------------
+def build_interaction() -> None:
+    svg = SVG(1800, 1200)
+    svg.text(48, 52, "Runtime 交互图 · 从事件到用户确认", size=31, weight=700)
+    svg.text(49, 82, "实线：主动路径 · 虚线：回馈 / 异步 · 同一个 Runtime 内完成 Inbox → Run → Outbox 闭环", size=14, fill=MUTED)
+    svg.pill(1280, 30, 112, 27, "run pool 4", "slate", size=10)
+    svg.pill(1402, 30, 138, 27, "1 Run / session", "slate", size=10)
+    svg.pill(1550, 30, 130, 27, "local-first", "green", size=10)
+
+    lanes = [
+        (150, "EVENT SOURCE", "webhook / file / timer", "blue"),
+        (390, "INBOX", "persist · triage · debounce", "teal"),
+        (630, "PUMP", "30ms loop", "slate"),
+        (870, "ROUTER", "single-flight", "orange"),
+        (1110, "WORKER", "ReAct Session", "orange"),
+        (1350, "OUTBOX", "priority · retry", "green"),
+        (1590, "HUMAN", "macOS / dashboard", "purple"),
+    ]
+    for x, title, subtitle, tone in lanes:
+        fill, stroke, fg = COLORS[tone]
+        svg.rect(x - 100, 125, 200, 78, fill, stroke, rx=10, sw=1.3)
+        svg.text(x, 150, title, size=12, weight=700, fill=INK, anchor="middle")
+        svg.text(x, 170, subtitle, size=9.5, fill=MUTED, anchor="middle")
+        svg.add(f'<line x1="{x}" y1="203" x2="{x}" y2="1000" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="4 6"/>')
+
+    def badge(x, y, n, tone):
+        color = COLORS[tone][1]
+        svg.add(f'<circle cx="{x}" cy="{y}" r="10" fill="{color}"/>')
+        svg.text(x, y + 3.5, str(n), size=9.5, weight=700, fill="#FFFFFF", anchor="middle")
+
+    def label(x, y, text, tone="muted"):
+        color = {"muted": MUTED, "blue": "#1D4ED8", "teal": "#0F766E", "orange": "#C2410C", "green": "#15803D", "purple": "#7E22CE"}.get(tone, MUTED)
+        svg.text(x, y, text, size=10, fill=color, anchor="middle")
+
+    # 1 source -> inbox
+    svg.arrow([(250, 255), (290, 255)], color="#2563EB", width=2, head=7)
+    badge(270, 237, 1, "blue")
+    label(270, 278, "event(s)", "blue")
+    # 2 inbox -> pump
+    svg.arrow([(490, 315), (530, 315)], color="#0D9488", width=2, head=7)
+    badge(510, 297, 2, "teal")
+    label(510, 338, "triage: rule + value + debounce", "teal")
+    # branch note
+    svg.pill(530, 365, 200, 23, "drop / digest / wake", "orange", size=9.5)
+    label(630, 405, "drop: 不产生 Run  ·  digest: 合并到 Outbox", "muted")
+    # digest lane
+    svg.arrow([(630, 430), (1350, 430)], color="#0D9488", width=1.6, dashed=True, head=7)
+    label(940, 418, "digest: 低价值事件合并，不调用模型", "teal")
+    # 3 pump -> router
+    svg.arrow([(630, 470), (870, 470)], color="#EA580C", width=2.2, head=7)
+    badge(750, 452, 3, "orange")
+    label(750, 493, "wake batch · Router 决策", "orange")
+    # 4 router -> worker
+    svg.arrow([(870, 535), (1110, 535)], color="#EA580C", width=2.2, head=7)
+    badge(990, 517, 4, "orange")
+    label(990, 558, "create Task + Session", "orange")
+    # 5 worker self
+    svg.arrow([(1110, 590), (1185, 590), (1185, 625), (1110, 625)], color="#EA580C", width=1.7, head=7)
+    badge(1185, 575, 5, "orange")
+    label(1245, 607, "ReAct · tools · sandbox · session log", "orange")
+    # 6 approval worker -> outbox
+    svg.arrow([(1110, 665), (1350, 665)], color="#16A34A", width=2, head=7)
+    badge(1230, 647, 6, "green")
+    label(1230, 688, "high-risk → approval card", "green")
+    # 7 outbox -> human
+    svg.arrow([(1350, 715), (1590, 715)], color="#16A34A", width=2, head=7)
+    badge(1470, 697, 7, "green")
+    label(1470, 738, "approval card / alert / digest", "green")
+    # 8 human -> inbox
+    svg.arrow([(1590, 770), (390, 770)], color="#9333EA", width=1.8, dashed=True, head=7)
+    badge(1510, 752, 8, "purple")
+    label(1050, 793, "approve / deny → 新事件", "purple")
+    # 9 inbox -> worker
+    svg.arrow([(390, 820), (1110, 820)], color="#9333EA", width=1.8, dashed=True, head=7)
+    badge(440, 802, 9, "purple")
+    label(870, 843, "approval result → resume same session", "purple")
+    # 10 worker -> outbox publish
+    svg.arrow([(1110, 890), (1350, 890)], color="#16A34A", width=2.2, head=7)
+    badge(1230, 872, 10, "green")
+    label(1230, 913, "publish report / finish", "green")
+    # 11 outbox -> human deliver
+    svg.arrow([(1350, 940), (1590, 940)], color="#16A34A", width=2, head=7)
+    badge(1470, 922, 11, "green")
+    label(1470, 963, "popup / notification / dashboard", "green")
+    # 12 human -> inbox new instruction
+    svg.arrow([(1590, 990), (390, 990)], color="#9333EA", width=1.7, dashed=True, head=7)
+    badge(1510, 972, 12, "purple")
+    label(1050, 1013, "new instruction / ack → 下一个事件", "purple")
+
+    # callouts
+    svg.rect(48, 1070, 500, 52, "#F8FAFC", "#CBD5E1", rx=9, sw=1)
+    svg.text(63, 1090, "DROP", size=9, weight=700, fill="#64748B")
+    svg.text(63, 1108, "只审计，不创建 Run，不调用模型", size=10, fill=MUTED)
+    svg.rect(562, 1070, 500, 52, "#F0FDFA", "#99F6E4", rx=9, sw=1)
+    svg.text(577, 1090, "DIGEST", size=9, weight=700, fill="#0F766E")
+    svg.text(577, 1108, "按 subject 合并，进入 Outbox，不唤醒 Worker", size=10, fill=MUTED)
+    svg.rect(1076, 1070, 676, 52, "#FFF7ED", "#FED7AA", rx=9, sw=1)
+    svg.text(1091, 1090, "WAKE / APPROVAL", size=9, weight=700, fill="#C2410C")
+    svg.text(1091, 1108, "Router 单飞；run pool 并列；高风险调用挂起会话，审批后恢复", size=10, fill=MUTED)
+
+    svg.text(48, 1155, "按 runtime.py 绘制：pump/scheduler/digest/outbox/watchdog 为 daemon threads；Router 和 Worker 共用 run pool；审批结果是下一条事件。", size=9.8, fill=FAINT)
+    svg.text(48, 1175, "这张图是交互时序；组件/线程/持久状态见 docs/images/runtime.png。", size=9.8, fill=FAINT)
+    svg.save(Path(__file__).resolve().parents[1] / "images" / "runtime-interaction.svg")
+
+
 if __name__ == "__main__":
     build_architecture()
     build_pipeline()
     build_runtime()
-    print("wrote docs/images/architecture.svg, pipeline.svg and runtime.svg")
+    build_interaction()
+    print("wrote docs/images/architecture.svg, pipeline.svg, runtime.svg and runtime-interaction.svg")

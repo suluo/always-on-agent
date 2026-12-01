@@ -69,5 +69,23 @@ class WorkerViewTest(unittest.TestCase):
         self.assertEqual(speculative_desktop["restricted"], ["schedule_followup"])
 
 
+class OutboxManagementTest(unittest.TestCase):
+    def test_list_dead_messages_and_retry(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            store = Store(Database.open(Path(tmp.name) / "outbox.sqlite"))
+            message_id, _ = store.enqueue_message(channel="mac:test", text="dead message")
+            store.claim_messages([message_id])
+            self.assertEqual(store.mark_message_failed(message_id, "boom", max_attempts=1), "dead")
+            self.assertEqual([m["id"] for m in store.list_messages(status="dead")], [message_id])
+            self.assertEqual(store.count_messages_matching(status="dead"), 1)
+            self.assertTrue(store.retry_message(message_id))
+            self.assertEqual(store.get_message(message_id)["status"], "pending")
+            self.assertEqual(store.get_message(message_id)["attempts"], 0)
+            store.db.close()
+        finally:
+            tmp.cleanup()
+
+
 if __name__ == "__main__":
     unittest.main()
