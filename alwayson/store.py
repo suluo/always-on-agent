@@ -231,6 +231,45 @@ class Store:
     def recent_events(self, limit: int = 30) -> list[dict]:
         return self.db.q("SELECT * FROM events ORDER BY created_at DESC LIMIT ?", (limit,))
 
+    def list_events(
+        self,
+        *,
+        status: str | None = None,
+        source: str | None = None,
+        kind: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[dict]:
+        conditions: list[str] = []
+        params: list[Any] = []
+        for column, value in (("status", status), ("source", source), ("kind", kind)):
+            if value:
+                conditions.append(f"{column}=?")
+                params.append(value)
+        where = f" WHERE {' AND '.join(conditions)}" if conditions else ""
+        return self.db.q(
+            f"SELECT * FROM events{where} ORDER BY created_at DESC LIMIT ? OFFSET ?",
+            (*params, max(1, min(200, limit)), max(0, offset)),
+        )
+
+    def count_events_matching(
+        self, *, status: str | None = None, source: str | None = None, kind: str | None = None
+    ) -> int:
+        conditions: list[str] = []
+        params: list[Any] = []
+        for column, value in (("status", status), ("source", source), ("kind", kind)):
+            if value:
+                conditions.append(f"{column}=?")
+                params.append(value)
+        where = f" WHERE {' AND '.join(conditions)}" if conditions else ""
+        return int(self.db.scalar(f"SELECT COUNT(*) FROM events{where}", params))
+
+    def event_source_counts(self) -> dict[str, int]:
+        return {
+            row["source"]: int(row["n"])
+            for row in self.db.q("SELECT source, COUNT(*) AS n FROM events GROUP BY source ORDER BY n DESC")
+        }
+
     def count_events(self, status: str | None = None) -> int:
         if status:
             return int(self.db.scalar("SELECT COUNT(*) FROM events WHERE status=?", (status,)))
@@ -867,6 +906,7 @@ class Store:
             },
             "inbox": self.inbox_stats(),
             "outbox": self.outbox_stats(),
+            "event_sources": self.event_source_counts(),
             "recent_events": self.recent_events(20),
             "metrics": self.metric_totals(),
             "queued_events": self.db.q(

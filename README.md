@@ -99,7 +99,7 @@ event ──► inbox ───────────────────�
 - **digest**：进入摘要队列，默认每 15 秒按 subject 合并成**一条** Outbox 消息（不调用模型）。
 - **wake**：进入 Router 批处理；同一 Thread 的后续事件直通 Worker。
 - Outbox 管理：优先级（审批 > 提醒 > 摘要）、去重、重试/死信、摘要合并、投递状态。
-- 管理入口：`alwayson inbox`、`alwayson outbox`、面板 `/api/inbox`、`/api/outbox`。
+- 管理入口：面板顶部「收到的事件 / Inbox」列出最近事件；点「查看全部」进入 `/events`，可按状态/来源筛选，展开详情可看事件 ID、kind、thread、subject、payload 和 digest 关联。也可以使用 `alwayson inbox`、`alwayson outbox`、`/api/inbox`、`/api/outbox`。
 
 一次事件洪峰的实测（`demo burst`）：
 
@@ -294,6 +294,8 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 | POST | `/api/approvals/<id>` | `approve` / `deny`；表单或 JSON |
 | GET | `/api/status` | 任务、审批、消息、事件计数与指标 |
 | GET | `/api/metrics` | 运行摘要 + 原始指标 |
+| GET | `/events` | 收到的事件流水：状态/来源筛选、完整内容与 payload、digest 关联 |
+| GET | `/api/events?status=&source=&limit=` | 事件 JSON + inbox stats |
 | GET | `/api/inbox`、`/api/outbox` | 收件箱事件/价值过滤、发件箱摘要/投递状态 |
 
 服务默认只绑定 `127.0.0.1`，没有鉴权，**只用于本地 demo**。
@@ -430,7 +432,7 @@ AOA_LLM=mock python3 -m alwayson demo all --speed 10
 python3 -m unittest discover -s tests -v
 ```
 
-41 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
+42 个测试覆盖：Inbox 去重、规则过滤、价值评分、摘要合并、Router 三档决策、审批通过/拒绝/只能用一次、Outbox 重试、通知抑制、压缩不丢日志、悬空 tool call 修复、Chain-of-Recall、Watchdog 心跳恢复与停滞升级、崩溃/进程重启恢复、HTTP 归一化，以及 DSH 凭据读取与 DeepSeek Messages 协议转换。
 
 ---
 

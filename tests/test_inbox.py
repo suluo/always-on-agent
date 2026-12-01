@@ -86,6 +86,25 @@ class InboxTest(unittest.TestCase):
         self.assertEqual(dropped["filter_stage"], "value")
         self.assertGreater(dropped["value_score"], 0)  # score is retained for inspection
 
+    def test_event_ledger_filters_by_status_and_counts_sources(self) -> None:
+        digested = self.add(
+            source="mac",
+            kind="files_batch",
+            thread_key="mac:files:Desktop",
+            subject="local-files",
+            text="本机文件监控：~/Desktop 新增 report.pdf。",
+        )
+        self.inbox.triage(digested)
+        social = self.add(source="im", kind="message", thread_key="im:x", text="李四 joined the channel")
+        self.inbox.triage(social)
+
+        rows = self.store.list_events(status="digested")
+        self.assertEqual([row["id"] for row in rows], [digested["id"]])
+        filtered = self.store.list_events(status="filtered", source="im")
+        self.assertEqual([row["id"] for row in filtered], [social["id"]])
+        self.assertEqual(self.store.count_events_matching(status="filtered", source="im"), 1)
+        self.assertEqual(self.store.event_source_counts(), {"mac": 1, "im": 1})
+
     def test_needs_decision_bypasses_the_value_budget(self) -> None:
         event = self.add(
             source="mac",

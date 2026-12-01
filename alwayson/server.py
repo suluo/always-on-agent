@@ -21,7 +21,7 @@ from .demo.world import DemoWorld
 from .metrics import collect
 from .metrics import lines as summary_lines
 from .runtime import Runtime
-from .util import clip, now_iso, parse_iso
+from .util import clip, now_iso, parse_iso, uj
 
 MAX_BODY = 1_000_000
 
@@ -45,6 +45,137 @@ def _status_class(status: str) -> str:
     return "muted"
 
 
+EVENT_PAGE_CSS = f"""
+  :root {{ --bg:#0f1117; --panel:#171a23; --line:#272c3a; --fg:#e7e9ef; --dim:#8b93a7; --ok:#3ecf8e; --warn:#e8b64c; --bad:#f16a6a; --accent:#7aa2f7; }}
+  * {{ box-sizing:border-box; }}
+  body {{ margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif; }}
+  header {{ padding:22px 28px 8px; }}
+  h1 {{ font-size:20px; margin:0; }}
+  h1 a, header a {{ color:var(--accent); text-decoration:none; font-size:13px; }}
+  header .sub {{ color:var(--dim); font-size:12px; margin-top:5px; }}
+  main {{ padding:12px 28px 40px; max-width:1500px; margin:0 auto; }}
+  .bar {{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:10px 0 16px; }}
+  .chip {{ font-size:11px; border:1px solid var(--line); border-radius:999px; padding:3px 9px; color:var(--dim); text-decoration:none; }}
+  .chip.on {{ color:var(--fg); border-color:var(--accent); }}
+  .chip.ok {{ color:var(--ok); border-color:#245c43; }}
+  .chip.warn {{ color:var(--warn); border-color:#5c4a24; }}
+  .chip.bad {{ color:var(--bad); border-color:#5c2a2a; }}
+  .chip.muted {{ color:var(--dim); }}
+  table {{ width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }}
+  th {{ text-align:left; font-weight:500; color:var(--dim); font-size:12px; padding:9px 11px; border-bottom:1px solid var(--line); }}
+  td {{ padding:9px 11px; border-bottom:1px solid var(--line); vertical-align:top; font-size:12.5px; }}
+  tr:last-child td {{ border-bottom:none; }}
+  small {{ color:var(--dim); }}
+  code {{ font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--accent); }}
+  pre {{ white-space:pre-wrap; word-break:break-word; background:#0b0d12; border:1px solid var(--line); border-radius:6px; padding:8px; color:#cbd5e1; font-size:11.5px; }}
+  details summary {{ cursor:pointer; color:var(--accent); font-size:11.5px; }}
+  .empty {{ color:var(--dim); border:1px dashed var(--line); border-radius:10px; padding:16px; }}
+  .pager {{ display:flex; gap:12px; margin-top:14px; font-size:12px; }}
+  .pager a {{ color:var(--accent); text-decoration:none; }}
+"""
+
+
+def _events_url(status: str | None, source: str | None, offset: int = 0) -> str:
+    params = {}
+    if status:
+        params["status"] = status
+    if source:
+        params["source"] = source
+    if offset:
+        params["offset"] = str(offset)
+    return "/events" + (("?" + urllib.parse.urlencode(params)) if params else "")
+
+
+def render_events(
+    store,
+    *,
+    status: str | None = None,
+    source: str | None = None,
+    offset: int = 0,
+    limit: int = 50,
+) -> str:
+    stats = store.inbox_stats()
+    sources = store.event_source_counts()
+    total = store.count_events_matching(status=status, source=source)
+    events = store.list_events(status=status, source=source, limit=limit, offset=offset)
+
+    def chip(label: str, active: bool, href: str, tone: str = "") -> str:
+        classes = "chip" + (f" {tone}" if tone else "") + (" on" if active else "")
+        return f'<a class="{classes}" href="{html.escape(href)}">{html.escape(label)}</a>'
+
+    status_filters = [("全部", None)] + [
+        (name, name) for name in ("queued", "claimed", "done", "filtered", "digested", "ignored", "failed", "dead")
+    ]
+    status_bar = "".join(
+        chip(label, status == value, _events_url(value, source), _status_class(value or ""))
+        for label, value in status_filters
+    )
+    source_bar = chip("全部来源", source is None, _events_url(status, None))
+    source_bar += "".join(
+        chip(f"{name} {count}", source == name, _events_url(status, name), "muted")
+        for name, count in sources.items()
+    )
+
+    rows = []
+    for event in events:
+        value = float(event.get("value_score") or 0)
+        reason = event.get("value_reason") or event.get("filter_reason") or ""
+        payload = uj(event.get("payload"), {}) or {}
+        detail_bits = [
+            f"<div><b>id</b> <code>{html.escape(event['id'])}</code></div>",
+            f"<div><b>kind</b> {html.escape(event.get('kind') or '-')} · <b>thread</b> {html.escape(event.get('thread_key') or '-')} · <b>subject</b> {html.escape(event.get('subject') or '-')}</div>",
+        ]
+        if event.get("digest_id"):
+            detail_bits.append(f"<div><b>digest</b> <code>{html.escape(event['digest_id'])}</code></div>")
+        detail_bits.append(f"<pre>{html.escape(json.dumps(payload, ensure_ascii=False, indent=2))}</pre>")
+        full_text = f"<pre>{html.escape(event.get('text') or '')}</pre>"
+        rows.append(
+            f"""<tr>
+              <td><small>{_local_time(event.get('created_at'))}</small><br><small>{html.escape(event.get('source') or '')}</small></td>
+              <td><span class="chip {_status_class(event.get('status') or '')}">{html.escape(event.get('status') or '')}</span><br><small>{html.escape(event.get('kind') or '')}</small></td>
+              <td><small>{html.escape(event.get('thread_key') or '-')}</small><br><small>{html.escape(event.get('subject') or '-')}</small></td>
+              <td>{value:.2f}<br><small>{html.escape(clip(reason, 90))}</small></td>
+              <td>{html.escape(clip(event.get('text') or '', 180))}
+                <details><summary>详情</summary>{full_text}{''.join(detail_bits)}</details>
+              </td>
+            </tr>"""
+        )
+    table = (
+        "<table><thead><tr><th>时间 / 来源</th><th>状态 / 类型</th><th>线程 / 主题</th>"
+        "<th>价值 / 原因</th><th>内容</th></tr></thead><tbody>"
+        + "".join(rows)
+        + "</tbody></table>"
+        if rows
+        else '<p class="empty">还没有收到事件。新文件、系统告警、Webhook 或人工审批结果都会出现在这里。</p>'
+    )
+
+    start = offset + 1 if total else 0
+    end = min(offset + limit, total)
+    pager = f'<div class="pager"><span>显示 {start}–{end} / {total}</span>'
+    if offset > 0:
+        pager += f'<a href="{html.escape(_events_url(status, source, max(0, offset - limit)))}">← 上一页</a>'
+    if offset + limit < total:
+        pager += f'<a href="{html.escape(_events_url(status, source, offset + limit))}">下一页 →</a>'
+    pager += "</div>"
+
+    return f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>alwayson · 收到的事件</title>
+<style>{EVENT_PAGE_CSS}</style></head><body>
+<header>
+  <h1>收到的事件 <a href="/">← 返回面板</a> · <a href="/api/inbox">/api/inbox</a></h1>
+  <div class="sub">事件总数 {stats['total']} · 待处理 {stats['queued']} · 规则丢弃 {stats['filtered_rule']} · 价值丢弃 {stats['filtered_value']} · 摘要 {stats['digested']} · 已完成 {stats['done']}</div>
+</header>
+<main>
+  <div class="bar">{status_bar}</div>
+  <div class="bar">{source_bar}</div>
+  {table}
+  {pager}
+</main>
+</body></html>"""
+
+
 def render_dashboard(runtime: Runtime, settings: Settings) -> str:
     snapshot = runtime.status()
     metrics = collect(runtime.store)
@@ -56,6 +187,7 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
     inbox = snapshot.get("inbox") or {}
     outbox = snapshot.get("outbox") or {}
     cards = [
+        ("已接收事件", counts["events"], "ok"),
         ("收件箱待处理", inbox.get("queued", counts["queued"]), "warn" if inbox.get("queued") else "muted"),
         ("价值丢弃", inbox.get("filtered_value", 0), "muted"),
         ("摘要事件", inbox.get("digested", 0), "muted"),
@@ -140,6 +272,14 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
         if event_rows
         else '<p class="empty">收件箱为空。</p>'
     )
+    sources = snapshot.get("event_sources") or {}
+    source_summary = (
+        "<div class='bar'>来源："
+        + (" · ".join(f"{html.escape(name)} {count}" for name, count in sources.items()) or "暂无")
+        + "　<a href='/events'>查看全部事件与详情 →</a></div>"
+        if sources
+        else ""
+    )
     outbox_summary = (
         f"<p class='empty'>发件箱：待投递 <b>{outbox.get('pending', 0)}</b> · 已发送 <b>{outbox.get('sent', 0)}</b> · "
         f"摘要 <b>{outbox.get('digests', 0)}</b> · 审批卡 <b>{outbox.get('approvals', 0)}</b> · "
@@ -191,6 +331,9 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
   .empty {{ color:var(--dim); background:var(--panel); border:1px dashed var(--line); border-radius:10px; padding:16px; }}
   footer {{ color:var(--dim); font-size:12px; padding:0 28px 30px; max-width:1180px; margin:0 auto; }}
   footer a {{ color:var(--accent); text-decoration:none; }}
+  h2 .more {{ float:right; font-size:11px; color:var(--accent); text-decoration:none; text-transform:none; letter-spacing:0; }}
+  .bar {{ color:var(--dim); font-size:12px; padding:8px 12px; background:var(--panel); border:1px solid var(--line); border-radius:8px; margin-bottom:10px; }}
+  .bar a {{ color:var(--accent); text-decoration:none; margin-left:8px; }}
 </style></head><body>
 <header>
   <h1>alwayson</h1>
@@ -199,14 +342,14 @@ def render_dashboard(runtime: Runtime, settings: Settings) -> str:
 <main>
   <div class="cards">{metrics_html}</div>
 
+  <section><h2>收到的事件 / Inbox <a class="more" href="/events">查看全部 →</a></h2>{source_summary}{event_table}</section>
   <section><h2>需要你处理</h2>{approval_table}</section>
   <section><h2>任务</h2>{task_table}</section>
   <section><h2>发件箱 / 投递管理</h2>{outbox_summary}<div class="messages">{message_rows or '<p class="empty">暂无消息。</p>'}</div></section>
-  <section><h2>收件箱 / 价值过滤</h2>{event_table}</section>
 </main>
 <footer>
   自动刷新 3s · <a href="/api/status">/api/status</a> · <a href="/api/metrics">/api/metrics</a> ·
-  webhook: <code>POST /webhook/&lt;source&gt;</code> · <a href="/api/inbox">/api/inbox</a> · <a href="/api/outbox">/api/outbox</a> · 页面只在 127.0.0.1 上服务
+  webhook: <code>POST /webhook/&lt;source&gt;</code> · <a href="/events">/events 事件流</a> · <a href="/api/inbox">/api/inbox</a> · <a href="/api/outbox">/api/outbox</a> · 页面只在 127.0.0.1 上服务
 </footer>
 </body></html>"""
 
@@ -285,6 +428,15 @@ class DashboardServer:
                 try:
                     if path == "/":
                         self._html(render_dashboard(runtime, settings))
+                    elif path == "/events":
+                        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                        status = query.get("status", [None])[0] or None
+                        source = query.get("source", [None])[0] or None
+                        try:
+                            offset = max(0, int(query.get("offset", ["0"])[0]))
+                        except (TypeError, ValueError):
+                            offset = 0
+                        self._html(render_events(runtime.store, status=status, source=source, offset=offset))
                     elif path == "/healthz":
                         self._json({"ok": True, "time": now_iso()})
                     elif path == "/api/status":
@@ -292,7 +444,16 @@ class DashboardServer:
                     elif path == "/api/metrics":
                         self._json({"summary": summary_lines(runtime.store), "data": collect(runtime.store)})
                     elif path == "/api/events":
-                        self._json(runtime.store.recent_events(50))
+                        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                        status = query.get("status", [None])[0] or None
+                        source = query.get("source", [None])[0] or None
+                        limit = max(1, min(200, int(query.get("limit", ["50"])[0])))
+                        self._json({
+                            "stats": runtime.store.inbox_stats(),
+                            "events": runtime.store.list_events(
+                                status=status, source=source, limit=limit
+                            ),
+                        })
                     elif path == "/api/inbox":
                         self._json({
                             "stats": runtime.store.inbox_stats(),
