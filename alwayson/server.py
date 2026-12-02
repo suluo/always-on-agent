@@ -29,6 +29,7 @@ from .ui import (
     render_dashboard,
     render_events,
     render_outbox,
+    render_overview,
     render_runtime,
     render_workers,
 )
@@ -111,6 +112,8 @@ class DashboardServer:
                 try:
                     if path == "/":
                         self._html(render_dashboard(runtime, settings))
+                    elif path == "/overview":
+                        self._html(render_overview(runtime, settings))
                     elif path in ("/inbox", "/events"):
                         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
                         status = query.get("status", [None])[0] or None

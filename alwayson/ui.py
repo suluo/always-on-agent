@@ -13,10 +13,11 @@ import json
 import urllib.parse
 
 from .config import Settings
+from .metrics import collect
 from .profiles import PROFILES, get_profile
 from .runtime import Runtime
 from .tools import DESKTOP_TOOLS, TOOLS
-from .util import clip, parse_iso, uj
+from .util import clip, now_iso, parse_iso, seconds_between, uj
 
 BASE_CSS = """
 :root {
@@ -645,6 +646,7 @@ def _page_shell(
 ) -> str:
     nav_items = [
         ("runtime", "Runtime", "/", "HOME"),
+        ("overview", "运行总览", "/overview", "HISTORY"),
         ("inbox", "Inbox", "/inbox", "EVENTS"),
         ("outbox", "Outbox", "/outbox", "DELIVERY"),
         ("workers", "Workers", "/workers", "EXECUTION"),
@@ -1198,6 +1200,100 @@ def render_outbox(store, *, settings: Settings | None = None, status: str | None
     )
 
 
+def _duration(start: str | None, end: str | None = None) -> str:
+    if not start:
+        return "-"
+    try:
+        seconds = seconds_between(start, end or now_iso())
+    except Exception:
+        return "-"
+    if seconds < 60:
+        return f"{seconds:.1f}s"
+    return f"{seconds / 60:.1f}m"
+
+
+def _run_table(runs: list[dict]) -> str:
+    rows = []
+    for run in runs[:40]:
+        profile = get_profile(run.get("profile_id"))
+        role = run.get("session_role") or run.get("role") or "-"
+        task = run.get("task_title") or run.get("trigger_text") or "（无任务/触发信息）"
+        outcome = run.get("outcome") or run.get("error") or ""
+        rows.append(
+            f"""<tr>
+              <td><span class="small">{_local_time(run.get('started_at'))}</span>
+                <span class="sub">{_duration(run.get('started_at'), run.get('ended_at'))}</span></td>
+              <td>{_status_chip(run.get('status'))}</td>
+              <td><span class="small">{_esc(role)}</span>
+                <span class="sub">{_esc(profile.label)} · {_esc(profile.name)}</span></td>
+              <td><span class="text">{_esc(clip(task, 130))}</span>
+                <span class="sub">{_esc(run.get('trigger_source') or '-')} · {_esc(run.get('session_id') or '-')}</span></td>
+              <td><span class="small">{int(run.get('steps') or 0)} steps<br>
+                {int(run.get('tokens_in') or 0) + int(run.get('tokens_out') or 0)} tokens</span></td>
+              <td><span class="run-outcome text">{_esc(clip(outcome, 140))}</span></td>
+            </tr>"""
+        )
+    return _table(
+        ["开始 / 耗时", "状态", "角色 / Profile", "任务 / 触发", "步骤", "结果"],
+        rows,
+        empty=_empty("还没有运行记录", "Router/Worker 的每次 Run 都会出现在这里。"),
+    )
+
+
+def render_overview(runtime: Runtime, settings: Settings) -> str:
+    snapshot = runtime.status()
+    metrics = collect(runtime.store)
+    counts = snapshot["counts"]
+    inbox = snapshot.get("inbox") or {}
+    outbox = snapshot.get("outbox") or {}
+    runtime_info = snapshot.get("runtime") or {}
+    worker_stats = snapshot.get("worker_stats") or {}
+    approvals = snapshot["approvals"]
+    runs = runtime.store.recent_runs(60)
+    active = int(runtime_info.get("active_workers") or 0)
+    pool = int(runtime_info.get("pool_size") or 0)
+    run_hint = f"步数 {metrics['steps']} · tokens≈{metrics['tokens']}"
+    worker_hint = f"{worker_stats.get('total', 0)} 个会话"
+    queue_hint = f"过滤 {inbox.get('filtered', 0)} · 摘要 {inbox.get('digested', 0)}"
+    outbox_hint = f"已发送 {outbox.get('sent', 0)}"
+    stats = (
+        f'<div class="stat-grid">'
+        f'{_stat("累计运行", metrics["runs"], run_hint, "blue")}'
+        f'{_stat("Worker 占用", f"{active}/{pool}", worker_hint, "green")}'
+        f'{_stat("待处理事件", inbox.get("queued", counts["queued"]), queue_hint, "amber")}'
+        f'{_stat("待审批", counts["pending_approvals"], "高风险操作暂停", "purple")}'
+        f'{_stat("待投递", outbox.get("pending", counts["pending_messages"]), outbox_hint, "cyan")}'
+        f'{_stat("已接收", counts["events"], "所有进入 Inbox 的事件", "muted")}</div>'
+    )
+    notice = ""
+    if approvals:
+        notice = (
+            f'<div class="notice"><span class="notice-mark">!</span>'
+            f'<span><strong>{len(approvals)} 个操作等待确认</strong> · 高风险工具已暂停，批准后会恢复同一会话</span>'
+            f'<a class="notice-link" href="/outbox">去处理 →</a></div>'
+        )
+    approval_section = ""
+    if approvals:
+        approval_section = (
+            '<section class="section" id="approvals">'
+            f'{_section_head("需要你处理", count=len(approvals), hint="高风险操作不会自动执行")}'
+            f'<div class="panel">{_approval_table(approvals)}</div></section>'
+        )
+    run_section = (
+        '<section class="section">'
+        f'{_section_head("运行历史", count=len(runs), href="/runtime", hint="Router / Worker 的每次 Run", link_label="实时 Runtime →")}'
+        f'<div class="panel">{_run_table(runs)}</div></section>'
+    )
+    return _page_shell(
+        title="运行总览",
+        subtitle="运行历史与运行时统计",
+        active="overview",
+        body=stats + notice + approval_section + run_section,
+        settings=settings,
+        refresh=3,
+    )
+
+
 def _runtime_flow_page(runtime: Runtime, settings: Settings | None = None) -> str:
     body = (
         '<div id="runtime-flow-root">'
@@ -1208,7 +1304,7 @@ def _runtime_flow_page(runtime: Runtime, settings: Settings | None = None) -> st
     )
     return _page_shell(
         title="Runtime",
-        subtitle="React Flow 多图视图 · 实时高亮 · 历史回放 · 运行历史",
+        subtitle="React Flow 架构视图 · 实时高亮 · 历史回放",
         active="runtime",
         body=body,
         settings=settings,

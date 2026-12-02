@@ -18832,90 +18832,30 @@ function ym({ live: e }) {
 		}, `${e.kind}-${e.session_id || e.title}-${t}`))
 	});
 }
-function bm(e, t) {
-	if (!e) return "-";
-	let n = Math.max(0, ((t ? new Date(t) : /* @__PURE__ */ new Date()) - new Date(e)) / 1e3);
-	return Number.isFinite(n) ? n < 60 ? `${n.toFixed(1)}s` : `${(n / 60).toFixed(1)}m` : "-";
-}
-function xm({ runs: e }) {
-	return /* @__PURE__ */ (0, $.jsxs)("section", {
-		className: "rf-history-section",
-		id: "run-history",
-		children: [/* @__PURE__ */ (0, $.jsxs)("div", {
-			className: "rf-section-head",
-			children: [
-				/* @__PURE__ */ (0, $.jsx)("h2", { children: "运行历史" }),
-				/* @__PURE__ */ (0, $.jsx)("span", { children: e.length }),
-				/* @__PURE__ */ (0, $.jsx)("small", { children: "Router / Worker 的每次 Run · 每 2 秒刷新" })
-			]
-		}), /* @__PURE__ */ (0, $.jsx)("div", {
-			className: "rf-history-wrap",
-			children: /* @__PURE__ */ (0, $.jsxs)("table", {
-				className: "rf-history",
-				children: [/* @__PURE__ */ (0, $.jsx)("thead", { children: /* @__PURE__ */ (0, $.jsxs)("tr", { children: [
-					/* @__PURE__ */ (0, $.jsx)("th", { children: "开始 / 耗时" }),
-					/* @__PURE__ */ (0, $.jsx)("th", { children: "状态" }),
-					/* @__PURE__ */ (0, $.jsx)("th", { children: "角色 / Profile" }),
-					/* @__PURE__ */ (0, $.jsx)("th", { children: "任务 / 触发" }),
-					/* @__PURE__ */ (0, $.jsx)("th", { children: "步骤" }),
-					/* @__PURE__ */ (0, $.jsx)("th", { children: "结果" })
-				] }) }), /* @__PURE__ */ (0, $.jsx)("tbody", { children: e.length === 0 ? /* @__PURE__ */ (0, $.jsx)("tr", { children: /* @__PURE__ */ (0, $.jsx)("td", {
-					colSpan: "6",
-					className: "rf-history-empty",
-					children: "还没有运行记录"
-				}) }) : e.slice(0, 24).map((e) => /* @__PURE__ */ (0, $.jsxs)("tr", { children: [
-					/* @__PURE__ */ (0, $.jsxs)("td", { children: [/* @__PURE__ */ (0, $.jsx)("b", { children: Sm(e.started_at) }), /* @__PURE__ */ (0, $.jsx)("small", { children: bm(e.started_at, e.ended_at) })] }),
-					/* @__PURE__ */ (0, $.jsx)("td", { children: /* @__PURE__ */ (0, $.jsx)("span", {
-						className: `rf-run-status ${e.status}`,
-						children: e.status
-					}) }),
-					/* @__PURE__ */ (0, $.jsxs)("td", { children: [/* @__PURE__ */ (0, $.jsx)("b", { children: e.session_role || e.role || "-" }), /* @__PURE__ */ (0, $.jsx)("small", { children: e.profile_id || "-" })] }),
-					/* @__PURE__ */ (0, $.jsxs)("td", { children: [/* @__PURE__ */ (0, $.jsx)("span", {
-						className: "rf-history-task",
-						children: e.task_title || e.trigger_text || "-"
-					}), /* @__PURE__ */ (0, $.jsxs)("small", { children: [
-						e.trigger_source || "-",
-						" · ",
-						e.session_id || "-"
-					] })] }),
-					/* @__PURE__ */ (0, $.jsxs)("td", { children: [/* @__PURE__ */ (0, $.jsx)("b", { children: e.steps || 0 }), /* @__PURE__ */ (0, $.jsxs)("small", { children: [Number(e.tokens_in || 0) + Number(e.tokens_out || 0), " tokens"] })] }),
-					/* @__PURE__ */ (0, $.jsx)("td", { children: /* @__PURE__ */ (0, $.jsx)("span", {
-						className: "rf-history-outcome",
-						children: e.outcome || e.error || "-"
-					}) })
-				] }, e.id)) })]
-			})
-		})]
-	});
-}
-function Sm(e) {
+function bm(e) {
 	return e ? new Date(e).toLocaleTimeString([], {
 		hour: "2-digit",
 		minute: "2-digit"
 	}) : "";
 }
-function Cm() {
+function xm() {
 	let [e, t] = (0, _.useState)(null), [n, r] = (0, _.useState)({
 		modules: [],
 		items: []
-	}), [i, a] = (0, _.useState)([]), [o, s] = (0, _.useState)([]), [c, l] = (0, _.useState)(""), [u, d] = (0, _.useState)([]), [f, p] = (0, _.useState)(0), [m, h] = (0, _.useState)(!1), [g, v] = (0, _.useState)(!1), [y, b] = (0, _.useState)(""), x = (0, _.useRef)(new URLSearchParams(window.location.search).get("replay") || "");
+	}), [i, a] = (0, _.useState)([]), [o, s] = (0, _.useState)(""), [c, l] = (0, _.useState)([]), [u, d] = (0, _.useState)(0), [f, p] = (0, _.useState)(!1), [m, h] = (0, _.useState)(!1), [g, v] = (0, _.useState)(""), y = (0, _.useRef)(new URLSearchParams(window.location.search).get("replay") || "");
 	(0, _.useMemo)(_m, []);
-	let S = !!c, C = S && u.length ? u[Math.min(f, u.length - 1)]?.module : null, w = S && C ? [C] : n?.modules || [], T = (0, _.useMemo)(() => hm(e, w, S), [
+	let b = !!o, x = b && c.length ? c[Math.min(u, c.length - 1)]?.module : null, S = b && x ? [x] : n?.modules || [], C = (0, _.useMemo)(() => hm(e, S, b), [
 		e,
-		w,
-		S
+		S,
+		b
 	]);
 	(0, _.useEffect)(() => {
 		let e = !1, n = async () => {
 			try {
-				let [n, i, a] = await Promise.all([
-					fetch("/api/status", { cache: "no-store" }).then((e) => e.json()),
-					fetch("/api/runtime/live", { cache: "no-store" }).then((e) => e.json()),
-					fetch("/api/runs?limit=30", { cache: "no-store" }).then((e) => e.json())
-				]);
-				e || (t(n), r(i), s(a.runs || []), b(""));
+				let [n, i] = await Promise.all([fetch("/api/status", { cache: "no-store" }).then((e) => e.json()), fetch("/api/runtime/live", { cache: "no-store" }).then((e) => e.json())]);
+				e || (t(n), r(i), v(""));
 			} catch (t) {
-				e || b(`实时状态加载失败：${t}`);
+				e || v(`实时状态加载失败：${t}`);
 			}
 		};
 		n();
@@ -18927,51 +18867,51 @@ function Cm() {
 		};
 	}, []), (0, _.useEffect)(() => {
 		fetch("/api/replay/events", { cache: "no-store" }).then((e) => e.json()).then((e) => {
-			a(e.events || []), x.current && l(x.current);
-		}).catch((e) => b(`回放列表加载失败：${e}`));
+			a(e.events || []), y.current && s(y.current);
+		}).catch((e) => v(`回放列表加载失败：${e}`));
 	}, []), (0, _.useEffect)(() => {
-		if (!c) {
-			d([]), p(0), h(!1);
+		if (!o) {
+			l([]), d(0), p(!1);
 			return;
 		}
 		let e = !1;
-		return v(!0), h(!1), fetch(`/api/replay/events/${encodeURIComponent(c)}`, { cache: "no-store" }).then((e) => e.json()).then((t) => {
-			e || (d(t.steps || []), p(0));
+		return h(!0), p(!1), fetch(`/api/replay/events/${encodeURIComponent(o)}`, { cache: "no-store" }).then((e) => e.json()).then((t) => {
+			e || (l(t.steps || []), d(0));
 		}).catch((t) => {
-			e || b(`回放加载失败：${t}`);
+			e || v(`回放加载失败：${t}`);
 		}).finally(() => {
-			e || v(!1);
+			e || h(!1);
 		}), () => {
 			e = !0;
 		};
-	}, [c]), (0, _.useEffect)(() => {
-		if (!m) return;
+	}, [o]), (0, _.useEffect)(() => {
+		if (!f) return;
 		let e = setInterval(() => {
-			p((e) => e >= u.length - 1 ? (h(!1), e) : e + 1);
+			d((e) => e >= c.length - 1 ? (p(!1), e) : e + 1);
 		}, 900);
 		return () => clearInterval(e);
-	}, [m, u.length]);
-	let E = u[Math.min(f, Math.max(0, u.length - 1))], D = (e) => {
+	}, [f, c.length]);
+	let w = c[Math.min(u, Math.max(0, c.length - 1))], T = (e) => {
 		let t = e.target.value;
-		if (l(t), t) {
+		if (s(t), t) {
 			let e = new URL(window.location.href);
 			e.searchParams.set("replay", t), window.history.replaceState({}, "", e);
 		} else {
 			let e = new URL(window.location.href);
 			e.searchParams.delete("replay"), window.history.replaceState({}, "", e);
 		}
-	}, O = (e) => {
-		h(!1), p(Math.max(0, Math.min(u.length - 1, e)));
+	}, E = (e) => {
+		p(!1), d(Math.max(0, Math.min(c.length - 1, e)));
 	};
-	return !e && !y ? /* @__PURE__ */ (0, $.jsx)("div", {
+	return !e && !g ? /* @__PURE__ */ (0, $.jsx)("div", {
 		className: "rf-loading",
 		children: "正在连接 Runtime…"
 	}) : /* @__PURE__ */ (0, $.jsxs)("div", {
 		className: "rf-app",
 		children: [
-			y ? /* @__PURE__ */ (0, $.jsx)("div", {
+			g ? /* @__PURE__ */ (0, $.jsx)("div", {
 				className: "rf-error",
-				children: y
+				children: g
 			}) : null,
 			(e?.counts?.pending_approvals || 0) > 0 ? /* @__PURE__ */ (0, $.jsxs)("a", {
 				className: "rf-approval-notice",
@@ -18992,7 +18932,7 @@ function Cm() {
 					children: [
 						/* @__PURE__ */ (0, $.jsx)("i", {}),
 						"LIVE · ",
-						w.length ? w.join(" → ") : "idle"
+						S.length ? S.join(" → ") : "idle"
 					]
 				})]
 			}),
@@ -19006,8 +18946,8 @@ function Cm() {
 					/* @__PURE__ */ (0, $.jsx)("div", {
 						className: "rf-hero-canvas",
 						children: /* @__PURE__ */ (0, $.jsx)(Tp, {
-							nodes: [...T.zones, ...T.nodes],
-							edges: T.edges,
+							nodes: [...C.zones, ...C.nodes],
+							edges: C.edges,
 							nodeTypes: pm,
 							fitView: !0,
 							fitViewOptions: { padding: .05 },
@@ -19039,8 +18979,8 @@ function Cm() {
 						className: "rf-controls",
 						children: [
 							/* @__PURE__ */ (0, $.jsxs)("select", {
-								value: c,
-								onChange: D,
+								value: o,
+								onChange: T,
 								"aria-label": "选择历史事件",
 								children: [/* @__PURE__ */ (0, $.jsx)("option", {
 									value: "",
@@ -19048,7 +18988,7 @@ function Cm() {
 								}), i.map((e) => /* @__PURE__ */ (0, $.jsxs)("option", {
 									value: e.id,
 									children: [
-										Sm(e.created_at),
+										bm(e.created_at),
 										" · ",
 										e.status,
 										" · ",
@@ -19060,42 +19000,42 @@ function Cm() {
 							}),
 							/* @__PURE__ */ (0, $.jsx)("button", {
 								type: "button",
-								onClick: () => O(0),
-								disabled: !S || !u.length,
+								onClick: () => E(0),
+								disabled: !b || !c.length,
 								children: "⏮"
 							}),
 							/* @__PURE__ */ (0, $.jsx)("button", {
 								type: "button",
-								onClick: () => O(f - 1),
-								disabled: !S || f <= 0,
+								onClick: () => E(u - 1),
+								disabled: !b || u <= 0,
 								children: "◀"
 							}),
 							/* @__PURE__ */ (0, $.jsx)("button", {
 								type: "button",
 								className: "rf-play",
-								onClick: () => h((e) => !e),
-								disabled: !S || !u.length,
-								children: m ? "⏸ 暂停" : "▶ 播放"
+								onClick: () => p((e) => !e),
+								disabled: !b || !c.length,
+								children: f ? "⏸ 暂停" : "▶ 播放"
 							}),
 							/* @__PURE__ */ (0, $.jsx)("button", {
 								type: "button",
-								onClick: () => O(f + 1),
-								disabled: !S || f >= u.length - 1,
+								onClick: () => E(u + 1),
+								disabled: !b || u >= c.length - 1,
 								children: "▶|"
 							}),
 							/* @__PURE__ */ (0, $.jsx)("span", {
 								className: "rf-replay-status",
-								children: g ? "加载回放…" : S ? `STEP ${u.length ? f + 1 : 0} / ${u.length} · ${C || "-"}` : "LIVE · 实时状态"
+								children: m ? "加载回放…" : b ? `STEP ${c.length ? u + 1 : 0} / ${c.length} · ${x || "-"}` : "LIVE · 实时状态"
 							})
 						]
 					}),
 					/* @__PURE__ */ (0, $.jsx)("div", {
 						className: "rf-progress",
-						children: /* @__PURE__ */ (0, $.jsx)("span", { style: { width: S && u.length ? `${(f + 1) / u.length * 100}%` : "0%" } })
+						children: /* @__PURE__ */ (0, $.jsx)("span", { style: { width: b && c.length ? `${(u + 1) / c.length * 100}%` : "0%" } })
 					}),
 					/* @__PURE__ */ (0, $.jsx)("div", {
 						className: "rf-replay-detail",
-						children: S && E ? /* @__PURE__ */ (0, $.jsxs)($.Fragment, { children: [/* @__PURE__ */ (0, $.jsx)("b", { children: E.label }), /* @__PURE__ */ (0, $.jsx)("span", { children: E.detail })] }) : /* @__PURE__ */ (0, $.jsx)("span", { children: "选择一个历史事件，按 Play / 上一步 / 下一步点亮对应模块。" })
+						children: b && w ? /* @__PURE__ */ (0, $.jsxs)($.Fragment, { children: [/* @__PURE__ */ (0, $.jsx)("b", { children: w.label }), /* @__PURE__ */ (0, $.jsx)("span", { children: w.detail })] }) : /* @__PURE__ */ (0, $.jsx)("span", { children: "选择一个历史事件，按 Play / 上一步 / 下一步点亮对应模块。" })
 					})
 				]
 			}),
@@ -19110,7 +19050,6 @@ function Cm() {
 					]
 				}), /* @__PURE__ */ (0, $.jsx)(ym, { live: n })]
 			}),
-			/* @__PURE__ */ (0, $.jsx)(xm, { runs: o }),
 			/* @__PURE__ */ (0, $.jsxs)("div", {
 				className: "rf-footer",
 				children: [/* @__PURE__ */ (0, $.jsx)("span", { children: "React Flow · multi-diagram runtime view" }), /* @__PURE__ */ (0, $.jsxs)("span", { children: [
@@ -19129,5 +19068,5 @@ function Cm() {
 	});
 }
 // src/main.jsx
-var wm = document.getElementById("runtime-flow-root");
-wm && (0, v.createRoot)(wm).render(/* @__PURE__ */ (0, $.jsx)(Cm, {}));
+var Sm = document.getElementById("runtime-flow-root");
+Sm && (0, v.createRoot)(Sm).render(/* @__PURE__ */ (0, $.jsx)(xm, {}));

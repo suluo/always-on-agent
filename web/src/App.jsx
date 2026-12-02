@@ -364,46 +364,6 @@ function LivePanel({ live }) {
   );
 }
 
-function fmtDuration(start, end) {
-  if (!start) return "-";
-  const seconds = Math.max(0, ((end ? new Date(end) : new Date()) - new Date(start)) / 1000);
-  if (!Number.isFinite(seconds)) return "-";
-  return seconds < 60 ? `${seconds.toFixed(1)}s` : `${(seconds / 60).toFixed(1)}m`;
-}
-
-function RunHistory({ runs }) {
-  return (
-    <section className="rf-history-section" id="run-history">
-      <div className="rf-section-head">
-        <h2>运行历史</h2>
-        <span>{runs.length}</span>
-        <small>Router / Worker 的每次 Run · 每 2 秒刷新</small>
-      </div>
-      <div className="rf-history-wrap">
-        <table className="rf-history">
-          <thead>
-            <tr><th>开始 / 耗时</th><th>状态</th><th>角色 / Profile</th><th>任务 / 触发</th><th>步骤</th><th>结果</th></tr>
-          </thead>
-          <tbody>
-            {runs.length === 0 ? (
-              <tr><td colSpan="6" className="rf-history-empty">还没有运行记录</td></tr>
-            ) : runs.slice(0, 24).map((run) => (
-              <tr key={run.id}>
-                <td><b>{fmtTime(run.started_at)}</b><small>{fmtDuration(run.started_at, run.ended_at)}</small></td>
-                <td><span className={`rf-run-status ${run.status}`}>{run.status}</span></td>
-                <td><b>{run.session_role || run.role || "-"}</b><small>{run.profile_id || "-"}</small></td>
-                <td><span className="rf-history-task">{run.task_title || run.trigger_text || "-"}</span><small>{run.trigger_source || "-"} · {run.session_id || "-"}</small></td>
-                <td><b>{run.steps || 0}</b><small>{Number(run.tokens_in || 0) + Number(run.tokens_out || 0)} tokens</small></td>
-                <td><span className="rf-history-outcome">{run.outcome || run.error || "-"}</span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
 function fmtTime(value) {
   if (!value) return "";
   const date = new Date(value);
@@ -414,7 +374,6 @@ function App() {
   const [status, setStatus] = useState(null);
   const [live, setLive] = useState({ modules: [], items: [] });
   const [events, setEvents] = useState([]);
-  const [runs, setRuns] = useState([]);
   const [selected, setSelected] = useState("");
   const [steps, setSteps] = useState([]);
   const [index, setIndex] = useState(0);
@@ -433,15 +392,13 @@ function App() {
     let cancelled = false;
     const load = async () => {
       try {
-        const [s, l, history] = await Promise.all([
+        const [s, l] = await Promise.all([
           fetch("/api/status", { cache: "no-store" }).then((r) => r.json()),
           fetch("/api/runtime/live", { cache: "no-store" }).then((r) => r.json()),
-          fetch("/api/runs?limit=30", { cache: "no-store" }).then((r) => r.json()),
         ]);
         if (!cancelled) {
           setStatus(s);
           setLive(l);
-          setRuns(history.runs || []);
           setError("");
         }
       } catch (err) {
@@ -589,8 +546,6 @@ function App() {
         <div className="rf-section-head"><h2>实时执行</h2><span>{live?.items?.length || 0}</span><small>当前事件走到了哪个模块；每 2 秒刷新</small></div>
         <LivePanel live={live} />
       </section>
-
-      <RunHistory runs={runs} />
 
       <div className="rf-footer">
         <span>React Flow · multi-diagram runtime view</span>
