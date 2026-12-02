@@ -330,7 +330,7 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/` | Runtime 首页：React Flow 多图、实时高亮、运行历史 |
+| GET | `/` | Runtime 首页：React Flow 总览图、实时高亮、运行历史 |
 | POST | `/webhook/<source>` | 事件入口，202；按 `id` 去重 |
 | POST | `/api/approvals/<id>` | `approve` / `deny`；表单或 JSON |
 | POST | `/api/inbox/<id>/requeue` \| `/wake` \| `/ignore` | 重评 / 强制唤醒 / 人工忽略 |
@@ -355,13 +355,13 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 
 管理后台是五个共用同一套响应式暗色控制台的页面：
 
-- `/`：Runtime 首页（React Flow 多图、实时高亮、回放；下方直接是运行历史）
+- `/`：Runtime 首页（Claude 风格单张总览图、实时高亮、回放；下方直接是运行历史）
 - `/inbox`（兼容 `/events`）：事件管理，可筛选、重评、强制唤醒或忽略
 - `/outbox`：消息投递、死信重试，以及待审批的直接交互
 - `/workers`：Worker Session、持久化 profile、能力、策略与 run pool
 - `/runtime`：与 `/` 相同的兼容入口
 
-Runtime 首页使用 React Flow 把 **How everything fits together**、Run cycle、Wake-up、Inside a run、Delivery 拆成多张图；第一张总览图把五个 primitive 串成一个循环：Sources/Timers → Inbox → Worker/Run → Memory + Permissions + Outbox → Human → 新事件回到 Inbox。显示**当前正在运行的事件/Run 走到哪个模块**；下方可选择历史事件，按 Play / 上一步 / 下一步逐个点亮 `sources → inbox → router → worker → outbox → human`，只读模拟，**不会重新执行模型或外部动作**。运行历史紧跟在 Runtime 下方。
+Runtime 首页使用 React Flow 画一张 Claude 风格的 **How everything fits together** 总览图：Sources/Timers → Inbox → Run → Memory + Permissions + Outbox → Human → 新事件回到 Inbox。米白画布、三个大区块、橙色重点框和大量留白；直接参考 [Claude 原文该节](https://claude.com/resources/articles/building-always-on-agents#how-everything-fits-together)。当前运行到哪个模块，对应框就亮起；下方可选择历史事件，按 Play / 上一步 / 下一步逐个点亮 `sources → inbox → router → worker → outbox → human`，只读模拟，**不会重新执行模型或外部动作**。运行历史紧跟在 Runtime 下方。
 
 桌面端是固定侧栏 + 内容区；移动端自动切换为顶部导航和卡片式审批。首页 Runtime 由 React 每 2 秒刷新；进入回放后由 React 状态接管，不再整页刷新。
 

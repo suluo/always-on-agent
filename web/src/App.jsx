@@ -25,6 +25,7 @@ function RuntimeNode({ data }) {
       <Handle id="t" type="target" position={Position.Top} />
       <Handle id="tb" type="target" position={Position.Bottom} />
       <Handle id="l" type="target" position={Position.Left} />
+      <Handle id="tr" type="target" position={Position.Right} />
       <Handle id="b" type="source" position={Position.Bottom} />
       <Handle id="r" type="source" position={Position.Right} />
       <div className="rf-node-top">
@@ -44,6 +45,97 @@ function RuntimeNode({ data }) {
 }
 
 const nodeTypes = { runtime: RuntimeNode };
+
+function ZoneNode({ data }) {
+  return <div className="claude-zone"><div className="claude-zone-title">{data.title}</div></div>;
+}
+
+function ClaudeNode({ data }) {
+  return (
+    <div className={`claude-node ${data.orange ? "is-orange" : ""} ${data.state || ""} ${data.user ? "is-user" : ""}`}>
+      <Handle id="t" type="target" position={Position.Top} />
+      <Handle id="tb" type="target" position={Position.Bottom} />
+      <Handle id="l" type="target" position={Position.Left} />
+      <Handle id="tr" type="target" position={Position.Right} />
+      <Handle id="b" type="source" position={Position.Bottom} />
+      <Handle id="r" type="source" position={Position.Right} />
+      {data.user ? <div className="claude-avatar" aria-hidden="true"><i /></div> : null}
+      <div className="claude-node-title">{data.title}</div>
+      {data.sub ? <div className="claude-node-sub">{data.sub}</div> : null}
+      {data.value !== undefined ? <div className="claude-node-value">{data.value}</div> : null}
+    </div>
+  );
+}
+
+const heroTypes = { claude: ClaudeNode, zone: ZoneNode };
+
+function heroEdge(id, source, target, sourceHandle, targetHandle, label, options = {}) {
+  const color = options.color || "#35322d";
+  return {
+    id,
+    source,
+    target,
+    sourceHandle,
+    targetHandle,
+    type: "smoothstep",
+    label,
+    labelStyle: { fill: "#6f6a61", fontSize: 10, fontWeight: 500 },
+    labelBgStyle: { fill: "#f3f1ea", opacity: 0.94 },
+    labelBgPadding: [4, 2],
+    labelBgBorderRadius: 3,
+    style: { stroke: color, strokeWidth: options.width || 1.4, strokeDasharray: options.dashed ? "5 5" : undefined },
+    markerStart: options.both ? { type: MarkerType.ArrowClosed, width: 13, height: 13, color } : undefined,
+    markerEnd: { type: MarkerType.ArrowClosed, width: 13, height: 13, color },
+  };
+}
+
+function buildHero(status, activeModules, replaying) {
+  const zones = [
+    { id: "zone-start", type: "zone", position: { x: 0, y: 0 }, data: { title: "What starts a run" }, style: { width: 300, height: 540 }, draggable: false, selectable: false, zIndex: 0 },
+    { id: "zone-run", type: "zone", position: { x: 320, y: 0 }, data: { title: "What a run works with" }, style: { width: 520, height: 540 }, draggable: false, selectable: false, zIndex: 0 },
+    { id: "zone-leaves", type: "zone", position: { x: 860, y: 0 }, data: { title: "What leaves a run" }, style: { width: 300, height: 540 }, draggable: false, selectable: false, zIndex: 0 },
+  ];
+  const nodes = [
+    { id: "hero-sources", parentId: "zone-start", extent: "parent", type: "claude", position: { x: 50, y: 70 }, style: { width: 200, height: 74 }, data: { module: "sources", metric: "sources", title: "Webhooks / files", sub: "events / files" } },
+    { id: "hero-timers", parentId: "zone-start", extent: "parent", type: "claude", position: { x: 50, y: 185 }, style: { width: 200, height: 74 }, data: { title: "Timers", sub: "fires later · follow-up / schedule" } },
+    { id: "hero-inbox", parentId: "zone-start", extent: "parent", type: "claude", position: { x: 50, y: 300 }, style: { width: 200, height: 82 }, data: { module: "inbox", metric: "inbox", orange: true, title: "Event inbox", sub: "starts or resumes" } },
+    { id: "hero-session", parentId: "zone-run", extent: "parent", type: "claude", position: { x: 160, y: 105 }, style: { width: 200, height: 72 }, data: { title: "Session", sub: "messages + tool calls" } },
+    { id: "hero-run", parentId: "zone-run", extent: "parent", type: "claude", position: { x: 160, y: 245 }, style: { width: 200, height: 94 }, data: { module: "worker", altModules: ["router"], metric: "worker", title: "A run", sub: "in a session" } },
+    { id: "hero-memory", parentId: "zone-run", extent: "parent", type: "claude", position: { x: 55, y: 410 }, style: { width: 190, height: 80 }, data: { title: "Memory", sub: "reads / writes what it learned" } },
+    { id: "hero-permissions", parentId: "zone-run", extent: "parent", type: "claude", position: { x: 285, y: 410 }, style: { width: 190, height: 80 }, data: { title: "Permissions", sub: "each tool call is checked" } },
+    { id: "hero-outbox", parentId: "zone-leaves", extent: "parent", type: "claude", position: { x: 50, y: 300 }, style: { width: 200, height: 82 }, data: { module: "outbox", metric: "outbox", orange: true, title: "Outbox", sub: "sends, or says nothing" } },
+    { id: "hero-user", parentId: "zone-leaves", extent: "parent", type: "claude", position: { x: 50, y: 430 }, style: { width: 200, height: 86 }, data: { module: "human", metric: "human", title: "The user", sub: "the answer, as an event", user: true } },
+  ];
+  const edges = [
+    heroEdge("hero-src-inbox", "hero-sources", "hero-inbox", "r", "tr", ""),
+    heroEdge("hero-timer-inbox", "hero-timers", "hero-inbox", "b", "t", "Fires later"),
+    heroEdge("hero-inbox-run", "hero-inbox", "hero-run", "r", "l", "Starts or resumes", { color: "#b85320", width: 1.8 }),
+    heroEdge("hero-session-run", "hero-session", "hero-run", "b", "t", ""),
+    heroEdge("hero-run-outbox", "hero-run", "hero-outbox", "r", "l", "Sends, or says nothing", { color: "#b85320", width: 1.8 }),
+    heroEdge("hero-run-memory", "hero-run", "hero-memory", "b", "t", "Reads and writes", { both: true }),
+    heroEdge("hero-run-permissions", "hero-run", "hero-permissions", "b", "t", "Each tool call is checked"),
+    heroEdge("hero-outbox-user", "hero-outbox", "hero-user", "b", "t", "", { color: "#b85320", width: 1.8 }),
+    heroEdge("hero-user-inbox", "hero-user", "hero-inbox", "b", "tb", "The answer, as an event", { dashed: false }),
+  ];
+  const live = new Set(activeModules || []);
+  return {
+    nodes: nodes.map((node) => {
+      const modules = node.data.altModules ? [node.data.module, ...node.data.altModules] : [node.data.module];
+      const active = modules.some((m) => m && live.has(m));
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          value: node.data.metric ? valueForNode(node.data.metric, status) : undefined,
+          state: active ? (replaying ? "is-replay" : "is-live") : "",
+        },
+        zIndex: 2,
+      };
+    }),
+    edges,
+    zones,
+  };
+}
 
 function edge(id, source, target, sourceHandle, targetHandle, label = "") {
   return {
@@ -335,6 +427,7 @@ function App() {
   const replaying = Boolean(selected);
   const replayModule = replaying && steps.length ? steps[Math.min(index, steps.length - 1)]?.module : null;
   const activeModules = replaying && replayModule ? [replayModule] : live?.modules || [];
+  const hero = useMemo(() => buildHero(status, activeModules, replaying), [status, activeModules, replaying]);
 
   useEffect(() => {
     let cancelled = false;
@@ -434,32 +527,38 @@ function App() {
   return (
     <div className="rf-app">
       {error ? <div className="rf-error">{error}</div> : null}
-      <div className="rf-topline">
-        <div><span className="rf-eyebrow">RUNTIME / ARCHITECTURE</span><h2>一个任务如何在多个图中流动</h2></div>
-        <div className="rf-live-pill"><i />LIVE · {activeModules.length ? activeModules.join(" → ") : "idle"}</div>
-      </div>
       {(status?.counts?.pending_approvals || 0) > 0 ? (
         <a className="rf-approval-notice" href="/outbox"><b>{status.counts.pending_approvals}</b> 个操作等待确认 · 高风险工具已暂停 <span>去处理 →</span></a>
       ) : null}
-      <Cycle activeModules={activeModules} />
-
-      <Diagram
-        title="00 · HOW EVERYTHING FITS TOGETHER"
-        subtitle="五个 primitive 组成一个循环，不要求五个微服务"
-        nodes={graphs.overview}
-        edges={graphs.overviewEdges}
-        status={status}
-        activeModules={activeModules}
-        replaying={replaying}
-        full
-        foot="Sources / Timers → Inbox → Worker/Run → Memory + Permissions + Outbox → Dispatcher → Human → 新事件回到 Inbox。"
-      />
-
-      <div className="rf-grid">
-        <Diagram title="01 · WAKE-UP" subtitle="事件/定时器 → Inbox → Pump" nodes={graphs.wake} edges={graphs.wakeEdges} status={status} activeModules={activeModules} replaying={replaying} />
-        <Diagram title="02 · INSIDE A RUN" subtitle="Router → Worker" nodes={graphs.run} edges={graphs.runEdges} status={status} activeModules={activeModules} replaying={replaying} />
-        <Diagram title="03 · DELIVERY" subtitle="Outbox → Dispatcher → Human" nodes={graphs.delivery} edges={graphs.deliveryEdges} status={status} activeModules={activeModules} replaying={replaying} foot="人的确认 / 拒绝 / 新指令作为事件回到 Inbox，恢复原 Session。" />
+      <div className="rf-topline">
+        <div><span className="rf-eyebrow">RUNTIME / HOW EVERYTHING FITS TOGETHER</span><h2>五个 primitive，一个循环</h2></div>
+        <div className="rf-live-pill"><i />LIVE · {activeModules.length ? activeModules.join(" → ") : "idle"}</div>
       </div>
+      <section className="rf-hero-card">
+        <div className="rf-hero-head">
+          <div><h3>How everything fits together</h3><p>Run 是短暂的；事件、记忆、权限、投递和人的回复把多次 Run 连成一个 always-on 循环。</p></div>
+          <span>Claude always-on agent 参考结构</span>
+        </div>
+        <div className="rf-hero-canvas">
+          <ReactFlow
+            nodes={[...hero.zones, ...hero.nodes]}
+            edges={hero.edges}
+            nodeTypes={heroTypes}
+            fitView
+            fitViewOptions={{ padding: 0.05 }}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            elementsSelectable={false}
+            panOnDrag={false}
+            zoomOnScroll={false}
+            zoomOnPinch={false}
+            preventScrolling={false}
+            minZoom={0.35}
+            maxZoom={1.4}
+          />
+        </div>
+        <div className="rf-hero-foot">Sources / Timers → Inbox → Run → Memory + Permissions + Outbox → Human → 新事件回到 Inbox。A run 也可以设置 follow-up timer 让自己稍后再醒；五个 primitive 不必是五个微服务。</div>
+      </section>
 
       <div className="rf-toolbar">
         <div className="rf-toolbar-title"><strong>历史回放</strong><span>只读模拟 · 不重新执行模型或工具</span></div>

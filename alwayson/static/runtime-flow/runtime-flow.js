@@ -17507,9 +17507,8 @@ function Ap(e) {
 function jp(e) {
 	return e.rfId;
 }
-kp.displayName = "Background";
-var Mp = (0, _.memo)(kp);
-function Np() {
+kp.displayName = "Background", (0, _.memo)(kp);
+function Mp() {
 	let e = (0, y.c)(1), t;
 	return e[0] === Symbol.for("react.memo_cache_sentinel") ? (t = /* @__PURE__ */ (0, $.jsx)("svg", {
 		xmlns: "http://www.w3.org/2000/svg",
@@ -17517,7 +17516,7 @@ function Np() {
 		children: /* @__PURE__ */ (0, $.jsx)("path", { d: "M32 18.133H18.133V32h-4.266V18.133H0v-4.266h13.867V0h4.266v13.867H32z" })
 	}), e[0] = t) : t = e[0], t;
 }
-function Pp() {
+function Np() {
 	let e = (0, y.c)(1), t;
 	return e[0] === Symbol.for("react.memo_cache_sentinel") ? (t = /* @__PURE__ */ (0, $.jsx)("svg", {
 		xmlns: "http://www.w3.org/2000/svg",
@@ -17525,7 +17524,7 @@ function Pp() {
 		children: /* @__PURE__ */ (0, $.jsx)("path", { d: "M0 0h32v4.2H0z" })
 	}), e[0] = t) : t = e[0], t;
 }
-function Fp() {
+function Pp() {
 	let e = (0, y.c)(1), t;
 	return e[0] === Symbol.for("react.memo_cache_sentinel") ? (t = /* @__PURE__ */ (0, $.jsx)("svg", {
 		xmlns: "http://www.w3.org/2000/svg",
@@ -17533,7 +17532,7 @@ function Fp() {
 		children: /* @__PURE__ */ (0, $.jsx)("path", { d: "M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" })
 	}), e[0] = t) : t = e[0], t;
 }
-function Ip() {
+function Fp() {
 	let e = (0, y.c)(1), t;
 	return e[0] === Symbol.for("react.memo_cache_sentinel") ? (t = /* @__PURE__ */ (0, $.jsx)("svg", {
 		xmlns: "http://www.w3.org/2000/svg",
@@ -17541,7 +17540,7 @@ function Ip() {
 		children: /* @__PURE__ */ (0, $.jsx)("path", { d: "M21.333 10.667H19.81V7.619C19.81 3.429 16.38 0 12.19 0 8 0 4.571 3.429 4.571 7.619v3.048H3.048A3.056 3.056 0 000 13.714v15.238A3.056 3.056 0 003.048 32h18.285a3.056 3.056 0 003.048-3.048V13.714a3.056 3.056 0 00-3.048-3.047zM12.19 24.533a3.056 3.056 0 01-3.047-3.047 3.056 3.056 0 013.047-3.048 3.056 3.056 0 013.048 3.048 3.056 3.056 0 01-3.048 3.047zm4.724-13.866H7.467V7.619c0-2.59 2.133-4.724 4.723-4.724 2.591 0 4.724 2.133 4.724 4.724v3.048z" })
 	}), e[0] = t) : t = e[0], t;
 }
-function Lp() {
+function Ip() {
 	let e = (0, y.c)(1), t;
 	return e[0] === Symbol.for("react.memo_cache_sentinel") ? (t = /* @__PURE__ */ (0, $.jsx)("svg", {
 		xmlns: "http://www.w3.org/2000/svg",
@@ -17549,7 +17548,7 @@ function Lp() {
 		children: /* @__PURE__ */ (0, $.jsx)("path", { d: "M21.333 10.667H19.81V7.619C19.81 3.429 16.38 0 12.19 0c-4.114 1.828-1.37 2.133.305 2.438 1.676.305 4.42 2.59 4.42 5.181v3.048H3.047A3.056 3.056 0 000 13.714v15.238A3.056 3.056 0 003.048 32h18.285a3.056 3.056 0 003.048-3.048V13.714a3.056 3.056 0 00-3.048-3.047zM12.19 24.533a3.056 3.056 0 01-3.047-3.047 3.056 3.056 0 013.047-3.048 3.056 3.056 0 013.048 3.048 3.056 3.056 0 01-3.048 3.047z" })
 	}), e[0] = t) : t = e[0], t;
 }
-function Rp(e) {
+function Lp(e) {
 	let t = (0, y.c)(10), n, r, i;
 	t[0] === e ? (n = t[1], r = t[2], i = t[3]) : ({children: n, className: r, ...i} = e, t[0] = e, t[1] = n, t[2] = r, t[3] = i);
 	let a;
@@ -17562,8 +17561,8 @@ function Rp(e) {
 		children: n
 	}), t[6] = n, t[7] = i, t[8] = a, t[9] = o) : o = t[9], o;
 }
-function zp(e) {
-	let t = (0, y.c)(46), { style: n, showZoom: r, showFitView: i, showInteractive: a, fitViewOptions: o, onZoomIn: s, onZoomOut: c, onFitView: l, onInteractiveChange: u, className: d, children: f, position: p, orientation: m, "aria-label": h } = e, g = r === void 0 || r, _ = i === void 0 || i, v = a === void 0 || a, x = p === void 0 ? "bottom-left" : p, S = m === void 0 ? "vertical" : m, { optionsStore: C } = Vl(), w = Bl(Gp), T = Bl(Wp), E = Bl(Up), D = Bl(Hp), O = Bl(Vp), k = Bl(Bp), A = w || T || E, j;
+function Rp(e) {
+	let t = (0, y.c)(46), { style: n, showZoom: r, showFitView: i, showInteractive: a, fitViewOptions: o, onZoomIn: s, onZoomOut: c, onFitView: l, onInteractiveChange: u, className: d, children: f, position: p, orientation: m, "aria-label": h } = e, g = r === void 0 || r, _ = i === void 0 || i, v = a === void 0 || a, x = p === void 0 ? "bottom-left" : p, S = m === void 0 ? "vertical" : m, { optionsStore: C } = Vl(), w = Bl(Wp), T = Bl(Up), E = Bl(Hp), D = Bl(Vp), O = Bl(Bp), k = Bl(zp), A = w || T || E, j;
 	t[0] === D ? j = t[1] : (j = (e) => e.transform[2] <= D, t[0] = D, t[1] = j);
 	let M = Hl(j), N;
 	t[2] === O ? N = t[3] : (N = (e) => e.transform[2] >= O, t[2] = O, t[3] = N);
@@ -17594,36 +17593,36 @@ function zp(e) {
 		d
 	]), t[18] = d, t[19] = K, t[20] = q) : q = t[20];
 	let J = h ?? k["controls.ariaLabel"], ee;
-	t[21] !== k || t[22] !== P || t[23] !== M || t[24] !== z || t[25] !== V || t[26] !== g ? (ee = g && /* @__PURE__ */ (0, $.jsxs)($.Fragment, { children: [/* @__PURE__ */ (0, $.jsx)(Rp, {
+	t[21] !== k || t[22] !== P || t[23] !== M || t[24] !== z || t[25] !== V || t[26] !== g ? (ee = g && /* @__PURE__ */ (0, $.jsxs)($.Fragment, { children: [/* @__PURE__ */ (0, $.jsx)(Lp, {
 		onClick: z,
 		className: "react-flow__controls-zoomin",
 		title: k["controls.zoomIn.ariaLabel"],
 		"aria-label": k["controls.zoomIn.ariaLabel"],
 		disabled: P,
-		children: /* @__PURE__ */ (0, $.jsx)(Np, {})
-	}), /* @__PURE__ */ (0, $.jsx)(Rp, {
+		children: /* @__PURE__ */ (0, $.jsx)(Mp, {})
+	}), /* @__PURE__ */ (0, $.jsx)(Lp, {
 		onClick: V,
 		className: "react-flow__controls-zoomout",
 		title: k["controls.zoomOut.ariaLabel"],
 		"aria-label": k["controls.zoomOut.ariaLabel"],
 		disabled: M,
-		children: /* @__PURE__ */ (0, $.jsx)(Pp, {})
+		children: /* @__PURE__ */ (0, $.jsx)(Np, {})
 	})] }), t[21] = k, t[22] = P, t[23] = M, t[24] = z, t[25] = V, t[26] = g, t[27] = ee) : ee = t[27];
 	let te;
-	t[28] !== k || t[29] !== U || t[30] !== _ ? (te = _ && /* @__PURE__ */ (0, $.jsx)(Rp, {
+	t[28] !== k || t[29] !== U || t[30] !== _ ? (te = _ && /* @__PURE__ */ (0, $.jsx)(Lp, {
 		className: "react-flow__controls-fitview",
 		onClick: U,
 		title: k["controls.fitView.ariaLabel"],
 		"aria-label": k["controls.fitView.ariaLabel"],
-		children: /* @__PURE__ */ (0, $.jsx)(Fp, {})
+		children: /* @__PURE__ */ (0, $.jsx)(Pp, {})
 	}), t[28] = k, t[29] = U, t[30] = _, t[31] = te) : te = t[31];
 	let Y;
-	t[32] !== k || t[33] !== A || t[34] !== G || t[35] !== v ? (Y = v && /* @__PURE__ */ (0, $.jsx)(Rp, {
+	t[32] !== k || t[33] !== A || t[34] !== G || t[35] !== v ? (Y = v && /* @__PURE__ */ (0, $.jsx)(Lp, {
 		className: "react-flow__controls-interactive",
 		onClick: G,
 		title: k["controls.interactive.ariaLabel"],
 		"aria-label": k["controls.interactive.ariaLabel"],
-		children: (0, $.jsx)(A ? Lp : Ip, {})
+		children: (0, $.jsx)(A ? Ip : Fp, {})
 	}), t[32] = k, t[33] = A, t[34] = G, t[35] = v, t[36] = Y) : Y = t[36];
 	let X;
 	return t[37] !== f || t[38] !== x || t[39] !== n || t[40] !== q || t[41] !== J || t[42] !== ee || t[43] !== te || t[44] !== Y ? (X = /* @__PURE__ */ (0, $.jsxs)(nu, {
@@ -17640,26 +17639,26 @@ function zp(e) {
 		]
 	}), t[37] = f, t[38] = x, t[39] = n, t[40] = q, t[41] = J, t[42] = ee, t[43] = te, t[44] = Y, t[45] = X) : X = t[45], X;
 }
-function Bp(e) {
+function zp(e) {
 	return e.ariaLabelConfig;
 }
-function Vp(e) {
+function Bp(e) {
 	return e.maxZoom;
 }
-function Hp(e) {
+function Vp(e) {
 	return e.minZoom;
 }
-function Up(e) {
+function Hp(e) {
 	return e.elementsSelectable;
 }
-function Wp(e) {
+function Up(e) {
 	return e.nodesConnectable;
 }
-function Gp(e) {
+function Wp(e) {
 	return e.nodesDraggable;
 }
-zp.displayName = "Controls", (0, _.memo)(zp);
-function Kp(e) {
+Rp.displayName = "Controls", (0, _.memo)(Rp);
+function Gp(e) {
 	let t = (0, y.c)(22), { id: n, x: r, y: i, width: a, height: o, style: s, color: c, strokeColor: l, strokeWidth: u, className: d, borderRadius: f, shapeRendering: p, selected: m, onClick: h } = e, g;
 	t[0] === s ? g = t[1] : (g = s || {}, t[0] = s, t[1] = g);
 	let { background: _, backgroundColor: v } = g, x = c || _ || v, S;
@@ -17690,18 +17689,18 @@ function Kp(e) {
 		onClick: w
 	}), t[12] = f, t[13] = o, t[14] = p, t[15] = S, t[16] = C, t[17] = w, t[18] = a, t[19] = r, t[20] = i, t[21] = T) : T = t[21], T;
 }
-var qp = (0, _.memo)(Kp), Jp = (e) => e.nodes.map((e) => e.id), Yp = (e) => e instanceof Function ? e : () => e;
-function Xp(e) {
-	let t = (0, y.c)(25), { nodeStrokeColor: n, nodeColor: r, nodeClassName: i, nodeBorderRadius: a, nodeStrokeWidth: o, nodeComponent: s, onClick: c } = e, l = i === void 0 ? "" : i, u = a === void 0 ? 5 : a, d = s === void 0 ? qp : s, f = Wl(Ll(Jp)), p;
-	t[0] === r ? p = t[1] : (p = Yp(r), t[0] = r, t[1] = p);
+var Kp = (0, _.memo)(Gp), qp = (e) => e.nodes.map((e) => e.id), Jp = (e) => e instanceof Function ? e : () => e;
+function Yp(e) {
+	let t = (0, y.c)(25), { nodeStrokeColor: n, nodeColor: r, nodeClassName: i, nodeBorderRadius: a, nodeStrokeWidth: o, nodeComponent: s, onClick: c } = e, l = i === void 0 ? "" : i, u = a === void 0 ? 5 : a, d = s === void 0 ? Kp : s, f = Wl(Ll(qp)), p;
+	t[0] === r ? p = t[1] : (p = Jp(r), t[0] = r, t[1] = p);
 	let m = p, h;
-	t[2] === n ? h = t[3] : (h = Yp(n), t[2] = n, t[3] = h);
+	t[2] === n ? h = t[3] : (h = Jp(n), t[2] = n, t[3] = h);
 	let g = h, _;
-	t[4] === l ? _ = t[5] : (_ = Yp(l), t[4] = l, t[5] = _);
+	t[4] === l ? _ = t[5] : (_ = Jp(l), t[4] = l, t[5] = _);
 	let v = _, b = typeof window > "u" || "chrome" in window && window.chrome ? "crispEdges" : "geometricPrecision", x;
 	if (t[6] !== d || t[7] !== u || t[8] !== v || t[9] !== m || t[10] !== f || t[11] !== g || t[12] !== o || t[13] !== c) {
 		let e;
-		t[15] !== d || t[16] !== u || t[17] !== v || t[18] !== m || t[19] !== g || t[20] !== o || t[21] !== c ? (e = (e) => /* @__PURE__ */ (0, $.jsx)(Qp, {
+		t[15] !== d || t[16] !== u || t[17] !== v || t[18] !== m || t[19] !== g || t[20] !== o || t[21] !== c ? (e = (e) => /* @__PURE__ */ (0, $.jsx)(Zp, {
 			id: e,
 			nodeColorFunc: m,
 			nodeStrokeColorFunc: g,
@@ -17716,7 +17715,7 @@ function Xp(e) {
 	let S;
 	return t[23] === x ? S = t[24] : (S = /* @__PURE__ */ (0, $.jsx)($.Fragment, { children: x }), t[23] = x, t[24] = S), S;
 }
-function Zp(e) {
+function Xp(e) {
 	let t = (0, y.c)(27), { id: n, nodeColorFunc: r, nodeStrokeColorFunc: i, nodeClassNameFunc: a, nodeBorderRadius: o, nodeStrokeWidth: s, shapeRendering: c, NodeComponent: l, onClick: u } = e, d = Jd(n);
 	if (!d || d.hidden) return null;
 	let f;
@@ -17747,11 +17746,11 @@ function Zp(e) {
 		id: h.id
 	}), t[11] = l, t[12] = m, t[13] = h.id, t[14] = h.style, t[15] = o, t[16] = s, t[17] = u, t[18] = c, t[19] = b, t[20] = x, t[21] = S, t[22] = C, t[23] = p, t[24] = g, t[25] = _, t[26] = w) : w = t[26], w;
 }
-var Qp = (0, _.memo)(Zp), $p = (0, _.memo)(Xp), em = (e) => !e.hidden, tm = ({ transform: e, width: t, height: n }) => ({
+var Zp = (0, _.memo)(Xp), Qp = (0, _.memo)(Yp), $p = (e) => !e.hidden, em = ({ transform: e, width: t, height: n }) => ({
 	transform: e,
 	width: t,
 	height: n
-}), nm = (e, t) => {
+}), tm = (e, t) => {
 	let n = {
 		x: -t.transform[0] / t.transform[2],
 		y: -t.transform[1] / t.transform[2],
@@ -17764,15 +17763,15 @@ var Qp = (0, _.memo)(Zp), $p = (0, _.memo)(Xp), em = (e) => !e.hidden, tm = ({ t
 	}
 	return {
 		viewBB: n,
-		boundingRect: r ? Fo(yo(e.nodeLookup, { filter: em }), n) : n,
+		boundingRect: r ? Fo(yo(e.nodeLookup, { filter: $p }), n) : n,
 		flowWidth: t.width,
 		flowHeight: t.height
 	};
-}, rm = (e, t) => e.x === t.x && e.y === t.y && e.width === t.width && e.height === t.height, im = (e, t) => rm(e.viewBB, t.viewBB) && rm(e.boundingRect, t.boundingRect) && e.flowWidth === t.flowWidth && e.flowHeight === t.flowHeight;
-function am(e) {
-	let t = (0, y.c)(64), { style: n, className: r, nodeStrokeColor: i, nodeColor: a, nodeClassName: o, nodeBorderRadius: s, nodeStrokeWidth: c, nodeComponent: l, bgColor: u, maskColor: d, maskStrokeColor: f, maskStrokeWidth: p, position: m, onClick: h, onNodeClick: g, pannable: v, zoomable: x, ariaLabel: S, inversePan: C, zoomStep: w, offsetScale: T } = e, E = o === void 0 ? "" : o, D = s === void 0 ? 5 : s, O = m === void 0 ? "bottom-right" : m, k = v !== void 0 && v, A = x !== void 0 && x, j = w === void 0 ? 1 : w, M = T === void 0 ? 5 : T, { optionsStore: N, viewportStore: P, nodesStore: F } = Vl(), I = (0, _.useRef)(null), L = Bl(lm), R = Bl(cm), z = Bl(sm), B = Bl(om), V = Hl(Ll(tm)), H;
-	t[0] === V ? H = t[1] : (H = (e) => nm(e, V), t[0] = V, t[1] = H);
-	let { viewBB: U, boundingRect: W, flowWidth: G, flowHeight: K } = Wl(ql(H, im)), q = n?.width ?? 200, J = n?.height ?? 150, ee = W.width / q, te = W.height / J, Y = Math.max(ee, te), X = Y * q, ne = Y * J, re = M * Y, ie = W.x - (X - W.width) / 2 - re, ae = W.y - (ne - W.height) / 2 - re, oe = X + re * 2, Z = ne + re * 2, se = `react-flow__minimap-desc-${L}`, ce = (0, _.useRef)(), le = (0, _.useRef)(Y), ue, de;
+}, nm = (e, t) => e.x === t.x && e.y === t.y && e.width === t.width && e.height === t.height, rm = (e, t) => nm(e.viewBB, t.viewBB) && nm(e.boundingRect, t.boundingRect) && e.flowWidth === t.flowWidth && e.flowHeight === t.flowHeight;
+function im(e) {
+	let t = (0, y.c)(64), { style: n, className: r, nodeStrokeColor: i, nodeColor: a, nodeClassName: o, nodeBorderRadius: s, nodeStrokeWidth: c, nodeComponent: l, bgColor: u, maskColor: d, maskStrokeColor: f, maskStrokeWidth: p, position: m, onClick: h, onNodeClick: g, pannable: v, zoomable: x, ariaLabel: S, inversePan: C, zoomStep: w, offsetScale: T } = e, E = o === void 0 ? "" : o, D = s === void 0 ? 5 : s, O = m === void 0 ? "bottom-right" : m, k = v !== void 0 && v, A = x !== void 0 && x, j = w === void 0 ? 1 : w, M = T === void 0 ? 5 : T, { optionsStore: N, viewportStore: P, nodesStore: F } = Vl(), I = (0, _.useRef)(null), L = Bl(cm), R = Bl(sm), z = Bl(om), B = Bl(am), V = Hl(Ll(em)), H;
+	t[0] === V ? H = t[1] : (H = (e) => tm(e, V), t[0] = V, t[1] = H);
+	let { viewBB: U, boundingRect: W, flowWidth: G, flowHeight: K } = Wl(ql(H, rm)), q = n?.width ?? 200, J = n?.height ?? 150, ee = W.width / q, te = W.height / J, Y = Math.max(ee, te), X = Y * q, ne = Y * J, re = M * Y, ie = W.x - (X - W.width) / 2 - re, ae = W.y - (ne - W.height) / 2 - re, oe = X + re * 2, Z = ne + re * 2, se = `react-flow__minimap-desc-${L}`, ce = (0, _.useRef)(), le = (0, _.useRef)(Y), ue, de;
 	t[2] === Y ? (ue = t[3], de = t[4]) : (de = () => {
 		le.current = Y;
 	}, ue = [Y], t[2] = Y, t[3] = ue, t[4] = de), Au(de, ue);
@@ -17846,7 +17845,7 @@ function am(e) {
 		children: be
 	}), t[37] = be, t[38] = se, t[39] = Me) : Me = t[39];
 	let Ne = g ? ye : void 0, Pe;
-	t[40] !== D || t[41] !== E || t[42] !== a || t[43] !== l || t[44] !== i || t[45] !== c || t[46] !== Ne ? (Pe = /* @__PURE__ */ (0, $.jsx)($p, {
+	t[40] !== D || t[41] !== E || t[42] !== a || t[43] !== l || t[44] !== i || t[45] !== c || t[46] !== Ne ? (Pe = /* @__PURE__ */ (0, $.jsx)(Qp, {
 		onClick: Ne,
 		nodeColor: a,
 		nodeStrokeColor: i,
@@ -17888,27 +17887,27 @@ function am(e) {
 		children: Le
 	}), t[59] = O, t[60] = ke, t[61] = Ae, t[62] = Le, t[63] = Re) : Re = t[63], Re;
 }
-function om(e) {
+function am(e) {
 	return e.ariaLabelConfig;
 }
-function sm(e) {
+function om(e) {
 	return e.translateExtent;
 }
-function cm(e) {
+function sm(e) {
 	return e.panZoom;
 }
-function lm(e) {
+function cm(e) {
 	return e.rfId;
 }
-am.displayName = "MiniMap", (0, _.memo)(am);
-var um = {
+im.displayName = "MiniMap", (0, _.memo)(im);
+var lm = {
 	[Gc.Line]: "right",
 	[Gc.Handle]: "bottom-right"
 };
-function dm(e) {
+function um(e) {
 	let t = (0, y.c)(37), { nodeId: n, position: r, variant: i, className: a, style: o, children: s, color: c, minWidth: l, minHeight: u, maxWidth: d, maxHeight: f, keepAspectRatio: p, resizeDirection: m, autoScale: h, shouldResize: g, onResizeStart: v, onResize: x, onResizeEnd: S } = e, C = i === void 0 ? Gc.Handle : i, w = o === void 0 ? void 0 : o, T = l === void 0 ? 10 : l, E = u === void 0 ? 10 : u, D = d === void 0 ? Number.MAX_VALUE : d, O = f === void 0 ? Number.MAX_VALUE : f, k = p !== void 0 && p, A = h === void 0 || h, j = vd(), M = typeof n == "string" ? n : j, { optionsStore: N, viewportStore: P, nodesStore: F } = Vl(), I = (0, _.useRef)(null), L = C === Gc.Handle, R;
 	t[0] !== A || t[1] !== L ? (R = (e) => L && A ? `${Math.max(1 / e.transform[2], 1)}` : void 0, t[0] = A, t[1] = L, t[2] = R) : R = t[2];
-	let z = Hl(R), B = (0, _.useRef)(null), V = r ?? um[C], H, U;
+	let z = Hl(R), B = (0, _.useRef)(null), V = r ?? lm[C], H, U;
 	t[3] !== V || t[4] !== M || t[5] !== k || t[6] !== O || t[7] !== D || t[8] !== E || t[9] !== T || t[10] !== F || t[11] !== x || t[12] !== S || t[13] !== v || t[14] !== N || t[15] !== m || t[16] !== g || t[17] !== P ? (H = () => {
 		if (I.current && M) return B.current ||= nl({
 			domNode: I.current,
@@ -18042,26 +18041,20 @@ function dm(e) {
 		children: s
 	}), t[33] = s, t[34] = G, t[35] = q, t[36] = J) : J = t[36], J;
 }
-(0, _.memo)(dm);
+(0, _.memo)(um);
 // src/App.jsx
-var fm = {
-	sources: "#7aa2f7",
-	inbox: "#64d8e8",
-	router: "#f0a36b",
-	worker: "#f0a36b",
-	outbox: "#5ee1a0",
-	human: "#c49bff"
-}, pm = [
-	["ASLEEP", "no tokens"],
-	["EVENT", "durable inbox"],
-	["SESSION", "transcript"],
-	["RUN", "agent loop"],
-	["SAVE", "write state"],
-	["ASLEEP", "repeat"]
-];
-function mm({ data: e }) {
+function dm({ data: e }) {
+	return /* @__PURE__ */ (0, $.jsx)("div", {
+		className: "claude-zone",
+		children: /* @__PURE__ */ (0, $.jsx)("div", {
+			className: "claude-zone-title",
+			children: e.title
+		})
+	});
+}
+function fm({ data: e }) {
 	return /* @__PURE__ */ (0, $.jsxs)("div", {
-		className: `rf-node rf-tone-${e.tone} ${e.state || ""}`,
+		className: `claude-node ${e.orange ? "is-orange" : ""} ${e.state || ""} ${e.user ? "is-user" : ""}`,
 		children: [
 			/* @__PURE__ */ (0, $.jsx)(Od, {
 				id: "t",
@@ -18079,6 +18072,11 @@ function mm({ data: e }) {
 				position: fo.Left
 			}),
 			/* @__PURE__ */ (0, $.jsx)(Od, {
+				id: "tr",
+				type: "target",
+				position: fo.Right
+			}),
+			/* @__PURE__ */ (0, $.jsx)(Od, {
 				id: "b",
 				type: "source",
 				position: fo.Bottom
@@ -18088,30 +18086,334 @@ function mm({ data: e }) {
 				type: "source",
 				position: fo.Right
 			}),
-			/* @__PURE__ */ (0, $.jsxs)("div", {
-				className: "rf-node-top",
-				children: [/* @__PURE__ */ (0, $.jsx)("span", { children: e.kicker }), /* @__PURE__ */ (0, $.jsx)("i", { className: "rf-node-dot" })]
-			}),
+			e.user ? /* @__PURE__ */ (0, $.jsx)("div", {
+				className: "claude-avatar",
+				"aria-hidden": "true",
+				children: /* @__PURE__ */ (0, $.jsx)("i", {})
+			}) : null,
 			/* @__PURE__ */ (0, $.jsx)("div", {
-				className: "rf-node-value",
-				children: e.value
+				className: "claude-node-title",
+				children: e.title
 			}),
-			/* @__PURE__ */ (0, $.jsx)("div", {
-				className: "rf-node-label",
-				children: e.label
-			}),
-			/* @__PURE__ */ (0, $.jsx)("div", {
-				className: "rf-node-sub",
+			e.sub ? /* @__PURE__ */ (0, $.jsx)("div", {
+				className: "claude-node-sub",
 				children: e.sub
-			}),
-			e.tags?.length ? /* @__PURE__ */ (0, $.jsx)("div", {
-				className: "rf-tags",
-				children: e.tags.map((e) => /* @__PURE__ */ (0, $.jsx)("span", { children: e }, e))
-			}) : null
+			}) : null,
+			e.value === void 0 ? null : /* @__PURE__ */ (0, $.jsx)("div", {
+				className: "claude-node-value",
+				children: e.value
+			})
 		]
 	});
 }
-var hm = { runtime: mm };
+var pm = {
+	claude: fm,
+	zone: dm
+};
+function mm(e, t, n, r, i, a, o = {}) {
+	let s = o.color || "#35322d";
+	return {
+		id: e,
+		source: t,
+		target: n,
+		sourceHandle: r,
+		targetHandle: i,
+		type: "smoothstep",
+		label: a,
+		labelStyle: {
+			fill: "#6f6a61",
+			fontSize: 10,
+			fontWeight: 500
+		},
+		labelBgStyle: {
+			fill: "#f3f1ea",
+			opacity: .94
+		},
+		labelBgPadding: [4, 2],
+		labelBgBorderRadius: 3,
+		style: {
+			stroke: s,
+			strokeWidth: o.width || 1.4,
+			strokeDasharray: o.dashed ? "5 5" : void 0
+		},
+		markerStart: o.both ? {
+			type: uo.ArrowClosed,
+			width: 13,
+			height: 13,
+			color: s
+		} : void 0,
+		markerEnd: {
+			type: uo.ArrowClosed,
+			width: 13,
+			height: 13,
+			color: s
+		}
+	};
+}
+function hm(e, t, n) {
+	let r = [
+		{
+			id: "zone-start",
+			type: "zone",
+			position: {
+				x: 0,
+				y: 0
+			},
+			data: { title: "What starts a run" },
+			style: {
+				width: 300,
+				height: 540
+			},
+			draggable: !1,
+			selectable: !1,
+			zIndex: 0
+		},
+		{
+			id: "zone-run",
+			type: "zone",
+			position: {
+				x: 320,
+				y: 0
+			},
+			data: { title: "What a run works with" },
+			style: {
+				width: 520,
+				height: 540
+			},
+			draggable: !1,
+			selectable: !1,
+			zIndex: 0
+		},
+		{
+			id: "zone-leaves",
+			type: "zone",
+			position: {
+				x: 860,
+				y: 0
+			},
+			data: { title: "What leaves a run" },
+			style: {
+				width: 300,
+				height: 540
+			},
+			draggable: !1,
+			selectable: !1,
+			zIndex: 0
+		}
+	], i = [
+		{
+			id: "hero-sources",
+			parentId: "zone-start",
+			extent: "parent",
+			type: "claude",
+			position: {
+				x: 50,
+				y: 70
+			},
+			style: {
+				width: 200,
+				height: 74
+			},
+			data: {
+				module: "sources",
+				metric: "sources",
+				title: "Webhooks / files",
+				sub: "events / files"
+			}
+		},
+		{
+			id: "hero-timers",
+			parentId: "zone-start",
+			extent: "parent",
+			type: "claude",
+			position: {
+				x: 50,
+				y: 185
+			},
+			style: {
+				width: 200,
+				height: 74
+			},
+			data: {
+				title: "Timers",
+				sub: "fires later · follow-up / schedule"
+			}
+		},
+		{
+			id: "hero-inbox",
+			parentId: "zone-start",
+			extent: "parent",
+			type: "claude",
+			position: {
+				x: 50,
+				y: 300
+			},
+			style: {
+				width: 200,
+				height: 82
+			},
+			data: {
+				module: "inbox",
+				metric: "inbox",
+				orange: !0,
+				title: "Event inbox",
+				sub: "starts or resumes"
+			}
+		},
+		{
+			id: "hero-session",
+			parentId: "zone-run",
+			extent: "parent",
+			type: "claude",
+			position: {
+				x: 160,
+				y: 105
+			},
+			style: {
+				width: 200,
+				height: 72
+			},
+			data: {
+				title: "Session",
+				sub: "messages + tool calls"
+			}
+		},
+		{
+			id: "hero-run",
+			parentId: "zone-run",
+			extent: "parent",
+			type: "claude",
+			position: {
+				x: 160,
+				y: 245
+			},
+			style: {
+				width: 200,
+				height: 94
+			},
+			data: {
+				module: "worker",
+				altModules: ["router"],
+				metric: "worker",
+				title: "A run",
+				sub: "in a session"
+			}
+		},
+		{
+			id: "hero-memory",
+			parentId: "zone-run",
+			extent: "parent",
+			type: "claude",
+			position: {
+				x: 55,
+				y: 410
+			},
+			style: {
+				width: 190,
+				height: 80
+			},
+			data: {
+				title: "Memory",
+				sub: "reads / writes what it learned"
+			}
+		},
+		{
+			id: "hero-permissions",
+			parentId: "zone-run",
+			extent: "parent",
+			type: "claude",
+			position: {
+				x: 285,
+				y: 410
+			},
+			style: {
+				width: 190,
+				height: 80
+			},
+			data: {
+				title: "Permissions",
+				sub: "each tool call is checked"
+			}
+		},
+		{
+			id: "hero-outbox",
+			parentId: "zone-leaves",
+			extent: "parent",
+			type: "claude",
+			position: {
+				x: 50,
+				y: 300
+			},
+			style: {
+				width: 200,
+				height: 82
+			},
+			data: {
+				module: "outbox",
+				metric: "outbox",
+				orange: !0,
+				title: "Outbox",
+				sub: "sends, or says nothing"
+			}
+		},
+		{
+			id: "hero-user",
+			parentId: "zone-leaves",
+			extent: "parent",
+			type: "claude",
+			position: {
+				x: 50,
+				y: 430
+			},
+			style: {
+				width: 200,
+				height: 86
+			},
+			data: {
+				module: "human",
+				metric: "human",
+				title: "The user",
+				sub: "the answer, as an event",
+				user: !0
+			}
+		}
+	], a = [
+		mm("hero-src-inbox", "hero-sources", "hero-inbox", "r", "tr", ""),
+		mm("hero-timer-inbox", "hero-timers", "hero-inbox", "b", "t", "Fires later"),
+		mm("hero-inbox-run", "hero-inbox", "hero-run", "r", "l", "Starts or resumes", {
+			color: "#b85320",
+			width: 1.8
+		}),
+		mm("hero-session-run", "hero-session", "hero-run", "b", "t", ""),
+		mm("hero-run-outbox", "hero-run", "hero-outbox", "r", "l", "Sends, or says nothing", {
+			color: "#b85320",
+			width: 1.8
+		}),
+		mm("hero-run-memory", "hero-run", "hero-memory", "b", "t", "Reads and writes", { both: !0 }),
+		mm("hero-run-permissions", "hero-run", "hero-permissions", "b", "t", "Each tool call is checked"),
+		mm("hero-outbox-user", "hero-outbox", "hero-user", "b", "t", "", {
+			color: "#b85320",
+			width: 1.8
+		}),
+		mm("hero-user-inbox", "hero-user", "hero-inbox", "b", "tb", "The answer, as an event", { dashed: !1 })
+	], o = new Set(t || []);
+	return {
+		nodes: i.map((t) => {
+			let r = (t.data.altModules ? [t.data.module, ...t.data.altModules] : [t.data.module]).some((e) => e && o.has(e));
+			return {
+				...t,
+				data: {
+					...t.data,
+					value: t.data.metric ? vm(t.data.metric, e) : void 0,
+					state: r ? n ? "is-replay" : "is-live" : ""
+				},
+				zIndex: 2
+			};
+		}),
+		edges: a,
+		zones: r
+	};
+}
 function gm(e, t, n, r, i, a = "") {
 	return {
 		id: e,
@@ -18492,112 +18794,7 @@ function vm(e, t) {
 	let n = t.counts || {}, r = t.inbox || {}, i = t.outbox || {}, a = t.runtime || {}, o = t.metrics || {};
 	return e === "sources" ? String(n.events ?? 0) : e === "inbox" ? String(r.queued ?? n.queued ?? 0) : e === "router" ? String(o.router_batches ?? 0) : e === "worker" ? `${a.active_workers ?? 0}/${a.pool_size ?? 0}` : e === "outbox" ? String(i.pending ?? n.pending_messages ?? 0) : e === "human" ? String(n.pending_approvals ?? 0) : "";
 }
-function ym(e, t, n, r) {
-	return e.map((e) => {
-		let i = e.data.module, a = i && n.includes(i);
-		return {
-			...e,
-			data: {
-				...e.data,
-				value: vm(e.data.metric || e.metric || e.id, t) || e.data.value,
-				state: a ? r ? "is-replay" : "is-live" : ""
-			}
-		};
-	});
-}
-function bm(e, t, n) {
-	let r = new Set(t.filter((e) => e.data.module && n.includes(e.data.module)).map((e) => e.id));
-	return e.map((e) => r.has(e.source) || r.has(e.target) ? {
-		...e,
-		animated: !0,
-		style: {
-			stroke: fm[t.find((t) => t.id === e.source)?.data.module] || "#6f8bb5",
-			strokeWidth: 1.8
-		},
-		markerEnd: {
-			type: uo.ArrowClosed,
-			width: 12,
-			height: 12,
-			color: "#7aa2f7"
-		}
-	} : e);
-}
-function xm({ title: e, subtitle: t, nodes: n, edges: r, status: i, activeModules: a, replaying: o, foot: s, full: c = !1 }) {
-	let l = (0, _.useMemo)(() => ym(n, i, a, o), [
-		n,
-		i,
-		a,
-		o
-	]), u = (0, _.useMemo)(() => bm(r, l, a), [
-		r,
-		l,
-		a
-	]);
-	return /* @__PURE__ */ (0, $.jsxs)("section", {
-		className: `rf-card${c ? " rf-card-full" : ""}`,
-		children: [
-			/* @__PURE__ */ (0, $.jsxs)("div", {
-				className: "rf-card-head",
-				children: [/* @__PURE__ */ (0, $.jsx)("span", { children: e }), /* @__PURE__ */ (0, $.jsx)("small", { children: t })]
-			}),
-			/* @__PURE__ */ (0, $.jsx)("div", {
-				className: "rf-canvas",
-				children: /* @__PURE__ */ (0, $.jsx)(Tp, {
-					nodes: l,
-					edges: u,
-					nodeTypes: hm,
-					fitView: !0,
-					fitViewOptions: { padding: .16 },
-					nodesDraggable: !1,
-					nodesConnectable: !1,
-					elementsSelectable: !1,
-					panOnDrag: !1,
-					zoomOnScroll: !1,
-					zoomOnPinch: !1,
-					preventScrolling: !1,
-					minZoom: .5,
-					maxZoom: 1.4,
-					children: /* @__PURE__ */ (0, $.jsx)(Mp, {
-						color: "#263247",
-						gap: 18,
-						size: 1
-					})
-				})
-			}),
-			s ? /* @__PURE__ */ (0, $.jsx)("div", {
-				className: "rf-card-foot",
-				children: s
-			}) : null
-		]
-	});
-}
-function Sm({ activeModules: e }) {
-	let t = e.includes("inbox") ? 1 : e.includes("worker") || e.includes("router") ? 3 : e.includes("outbox") ? 4 : -1;
-	return /* @__PURE__ */ (0, $.jsxs)("div", {
-		className: "rf-cycle",
-		children: [
-			/* @__PURE__ */ (0, $.jsx)("div", {
-				className: "rf-cycle-label",
-				children: "THE CYCLE"
-			}),
-			pm.map(([e, n], r) => /* @__PURE__ */ (0, $.jsxs)("div", {
-				className: "rf-cycle-item",
-				children: [/* @__PURE__ */ (0, $.jsxs)("div", {
-					className: `rf-cycle-step ${t === r ? "is-hot" : ""}`,
-					children: [/* @__PURE__ */ (0, $.jsx)("span", { children: e }), /* @__PURE__ */ (0, $.jsx)("small", { children: n })]
-				}), r < pm.length - 1 ? /* @__PURE__ */ (0, $.jsx)("span", {
-					className: "rf-cycle-arrow",
-					children: "→"
-				}) : null]
-			}, `${e}-${r}`)),
-			/* @__PURE__ */ (0, $.jsx)("div", {
-				className: "rf-cycle-note",
-				children: "大部分时间在睡觉；每个 Run 很短，结束后写回状态。"
-			})
-		]
-	});
-}
-function Cm({ live: e }) {
+function ym({ live: e }) {
 	let t = e?.items || [];
 	return /* @__PURE__ */ (0, $.jsx)("div", {
 		className: "rf-live-list",
@@ -18635,12 +18832,12 @@ function Cm({ live: e }) {
 		}, `${e.kind}-${e.session_id || e.title}-${t}`))
 	});
 }
-function wm(e, t) {
+function bm(e, t) {
 	if (!e) return "-";
 	let n = Math.max(0, ((t ? new Date(t) : /* @__PURE__ */ new Date()) - new Date(e)) / 1e3);
 	return Number.isFinite(n) ? n < 60 ? `${n.toFixed(1)}s` : `${(n / 60).toFixed(1)}m` : "-";
 }
-function Tm({ runs: e }) {
+function xm({ runs: e }) {
 	return /* @__PURE__ */ (0, $.jsxs)("section", {
 		className: "rf-history-section",
 		id: "run-history",
@@ -18667,7 +18864,7 @@ function Tm({ runs: e }) {
 					className: "rf-history-empty",
 					children: "还没有运行记录"
 				}) }) : e.slice(0, 24).map((e) => /* @__PURE__ */ (0, $.jsxs)("tr", { children: [
-					/* @__PURE__ */ (0, $.jsxs)("td", { children: [/* @__PURE__ */ (0, $.jsx)("b", { children: Em(e.started_at) }), /* @__PURE__ */ (0, $.jsx)("small", { children: wm(e.started_at, e.ended_at) })] }),
+					/* @__PURE__ */ (0, $.jsxs)("td", { children: [/* @__PURE__ */ (0, $.jsx)("b", { children: Sm(e.started_at) }), /* @__PURE__ */ (0, $.jsx)("small", { children: bm(e.started_at, e.ended_at) })] }),
 					/* @__PURE__ */ (0, $.jsx)("td", { children: /* @__PURE__ */ (0, $.jsx)("span", {
 						className: `rf-run-status ${e.status}`,
 						children: e.status
@@ -18691,17 +18888,23 @@ function Tm({ runs: e }) {
 		})]
 	});
 }
-function Em(e) {
+function Sm(e) {
 	return e ? new Date(e).toLocaleTimeString([], {
 		hour: "2-digit",
 		minute: "2-digit"
 	}) : "";
 }
-function Dm() {
+function Cm() {
 	let [e, t] = (0, _.useState)(null), [n, r] = (0, _.useState)({
 		modules: [],
 		items: []
-	}), [i, a] = (0, _.useState)([]), [o, s] = (0, _.useState)([]), [c, l] = (0, _.useState)(""), [u, d] = (0, _.useState)([]), [f, p] = (0, _.useState)(0), [m, h] = (0, _.useState)(!1), [g, v] = (0, _.useState)(!1), [y, b] = (0, _.useState)(""), x = (0, _.useRef)(new URLSearchParams(window.location.search).get("replay") || ""), S = (0, _.useMemo)(_m, []), C = !!c, w = C && u.length ? u[Math.min(f, u.length - 1)]?.module : null, T = C && w ? [w] : n?.modules || [];
+	}), [i, a] = (0, _.useState)([]), [o, s] = (0, _.useState)([]), [c, l] = (0, _.useState)(""), [u, d] = (0, _.useState)([]), [f, p] = (0, _.useState)(0), [m, h] = (0, _.useState)(!1), [g, v] = (0, _.useState)(!1), [y, b] = (0, _.useState)(""), x = (0, _.useRef)(new URLSearchParams(window.location.search).get("replay") || "");
+	(0, _.useMemo)(_m, []);
+	let S = !!c, C = S && u.length ? u[Math.min(f, u.length - 1)]?.module : null, w = S && C ? [C] : n?.modules || [], T = (0, _.useMemo)(() => hm(e, w, S), [
+		e,
+		w,
+		S
+	]);
 	(0, _.useEffect)(() => {
 		let e = !1, n = async () => {
 			try {
@@ -18770,20 +18973,6 @@ function Dm() {
 				className: "rf-error",
 				children: y
 			}) : null,
-			/* @__PURE__ */ (0, $.jsxs)("div", {
-				className: "rf-topline",
-				children: [/* @__PURE__ */ (0, $.jsxs)("div", { children: [/* @__PURE__ */ (0, $.jsx)("span", {
-					className: "rf-eyebrow",
-					children: "RUNTIME / ARCHITECTURE"
-				}), /* @__PURE__ */ (0, $.jsx)("h2", { children: "一个任务如何在多个图中流动" })] }), /* @__PURE__ */ (0, $.jsxs)("div", {
-					className: "rf-live-pill",
-					children: [
-						/* @__PURE__ */ (0, $.jsx)("i", {}),
-						"LIVE · ",
-						T.length ? T.join(" → ") : "idle"
-					]
-				})]
-			}),
 			(e?.counts?.pending_approvals || 0) > 0 ? /* @__PURE__ */ (0, $.jsxs)("a", {
 				className: "rf-approval-notice",
 				href: "/outbox",
@@ -18793,48 +18982,49 @@ function Dm() {
 					/* @__PURE__ */ (0, $.jsx)("span", { children: "去处理 →" })
 				]
 			}) : null,
-			/* @__PURE__ */ (0, $.jsx)(Sm, { activeModules: T }),
-			/* @__PURE__ */ (0, $.jsx)(xm, {
-				title: "00 · HOW EVERYTHING FITS TOGETHER",
-				subtitle: "五个 primitive 组成一个循环，不要求五个微服务",
-				nodes: S.overview,
-				edges: S.overviewEdges,
-				status: e,
-				activeModules: T,
-				replaying: C,
-				full: !0,
-				foot: "Sources / Timers → Inbox → Worker/Run → Memory + Permissions + Outbox → Dispatcher → Human → 新事件回到 Inbox。"
-			}),
 			/* @__PURE__ */ (0, $.jsxs)("div", {
-				className: "rf-grid",
+				className: "rf-topline",
+				children: [/* @__PURE__ */ (0, $.jsxs)("div", { children: [/* @__PURE__ */ (0, $.jsx)("span", {
+					className: "rf-eyebrow",
+					children: "RUNTIME / HOW EVERYTHING FITS TOGETHER"
+				}), /* @__PURE__ */ (0, $.jsx)("h2", { children: "五个 primitive，一个循环" })] }), /* @__PURE__ */ (0, $.jsxs)("div", {
+					className: "rf-live-pill",
+					children: [
+						/* @__PURE__ */ (0, $.jsx)("i", {}),
+						"LIVE · ",
+						w.length ? w.join(" → ") : "idle"
+					]
+				})]
+			}),
+			/* @__PURE__ */ (0, $.jsxs)("section", {
+				className: "rf-hero-card",
 				children: [
-					/* @__PURE__ */ (0, $.jsx)(xm, {
-						title: "01 · WAKE-UP",
-						subtitle: "事件/定时器 → Inbox → Pump",
-						nodes: S.wake,
-						edges: S.wakeEdges,
-						status: e,
-						activeModules: T,
-						replaying: C
+					/* @__PURE__ */ (0, $.jsxs)("div", {
+						className: "rf-hero-head",
+						children: [/* @__PURE__ */ (0, $.jsxs)("div", { children: [/* @__PURE__ */ (0, $.jsx)("h3", { children: "How everything fits together" }), /* @__PURE__ */ (0, $.jsx)("p", { children: "Run 是短暂的；事件、记忆、权限、投递和人的回复把多次 Run 连成一个 always-on 循环。" })] }), /* @__PURE__ */ (0, $.jsx)("span", { children: "Claude always-on agent 参考结构" })]
 					}),
-					/* @__PURE__ */ (0, $.jsx)(xm, {
-						title: "02 · INSIDE A RUN",
-						subtitle: "Router → Worker",
-						nodes: S.run,
-						edges: S.runEdges,
-						status: e,
-						activeModules: T,
-						replaying: C
+					/* @__PURE__ */ (0, $.jsx)("div", {
+						className: "rf-hero-canvas",
+						children: /* @__PURE__ */ (0, $.jsx)(Tp, {
+							nodes: [...T.zones, ...T.nodes],
+							edges: T.edges,
+							nodeTypes: pm,
+							fitView: !0,
+							fitViewOptions: { padding: .05 },
+							nodesDraggable: !1,
+							nodesConnectable: !1,
+							elementsSelectable: !1,
+							panOnDrag: !1,
+							zoomOnScroll: !1,
+							zoomOnPinch: !1,
+							preventScrolling: !1,
+							minZoom: .35,
+							maxZoom: 1.4
+						})
 					}),
-					/* @__PURE__ */ (0, $.jsx)(xm, {
-						title: "03 · DELIVERY",
-						subtitle: "Outbox → Dispatcher → Human",
-						nodes: S.delivery,
-						edges: S.deliveryEdges,
-						status: e,
-						activeModules: T,
-						replaying: C,
-						foot: "人的确认 / 拒绝 / 新指令作为事件回到 Inbox，恢复原 Session。"
+					/* @__PURE__ */ (0, $.jsx)("div", {
+						className: "rf-hero-foot",
+						children: "Sources / Timers → Inbox → Run → Memory + Permissions + Outbox → Human → 新事件回到 Inbox。A run 也可以设置 follow-up timer 让自己稍后再醒；五个 primitive 不必是五个微服务。"
 					})
 				]
 			}),
@@ -18858,7 +19048,7 @@ function Dm() {
 								}), i.map((e) => /* @__PURE__ */ (0, $.jsxs)("option", {
 									value: e.id,
 									children: [
-										Em(e.created_at),
+										Sm(e.created_at),
 										" · ",
 										e.status,
 										" · ",
@@ -18871,41 +19061,41 @@ function Dm() {
 							/* @__PURE__ */ (0, $.jsx)("button", {
 								type: "button",
 								onClick: () => O(0),
-								disabled: !C || !u.length,
+								disabled: !S || !u.length,
 								children: "⏮"
 							}),
 							/* @__PURE__ */ (0, $.jsx)("button", {
 								type: "button",
 								onClick: () => O(f - 1),
-								disabled: !C || f <= 0,
+								disabled: !S || f <= 0,
 								children: "◀"
 							}),
 							/* @__PURE__ */ (0, $.jsx)("button", {
 								type: "button",
 								className: "rf-play",
 								onClick: () => h((e) => !e),
-								disabled: !C || !u.length,
+								disabled: !S || !u.length,
 								children: m ? "⏸ 暂停" : "▶ 播放"
 							}),
 							/* @__PURE__ */ (0, $.jsx)("button", {
 								type: "button",
 								onClick: () => O(f + 1),
-								disabled: !C || f >= u.length - 1,
+								disabled: !S || f >= u.length - 1,
 								children: "▶|"
 							}),
 							/* @__PURE__ */ (0, $.jsx)("span", {
 								className: "rf-replay-status",
-								children: g ? "加载回放…" : C ? `STEP ${u.length ? f + 1 : 0} / ${u.length} · ${w || "-"}` : "LIVE · 实时状态"
+								children: g ? "加载回放…" : S ? `STEP ${u.length ? f + 1 : 0} / ${u.length} · ${C || "-"}` : "LIVE · 实时状态"
 							})
 						]
 					}),
 					/* @__PURE__ */ (0, $.jsx)("div", {
 						className: "rf-progress",
-						children: /* @__PURE__ */ (0, $.jsx)("span", { style: { width: C && u.length ? `${(f + 1) / u.length * 100}%` : "0%" } })
+						children: /* @__PURE__ */ (0, $.jsx)("span", { style: { width: S && u.length ? `${(f + 1) / u.length * 100}%` : "0%" } })
 					}),
 					/* @__PURE__ */ (0, $.jsx)("div", {
 						className: "rf-replay-detail",
-						children: C && E ? /* @__PURE__ */ (0, $.jsxs)($.Fragment, { children: [/* @__PURE__ */ (0, $.jsx)("b", { children: E.label }), /* @__PURE__ */ (0, $.jsx)("span", { children: E.detail })] }) : /* @__PURE__ */ (0, $.jsx)("span", { children: "选择一个历史事件，按 Play / 上一步 / 下一步点亮对应模块。" })
+						children: S && E ? /* @__PURE__ */ (0, $.jsxs)($.Fragment, { children: [/* @__PURE__ */ (0, $.jsx)("b", { children: E.label }), /* @__PURE__ */ (0, $.jsx)("span", { children: E.detail })] }) : /* @__PURE__ */ (0, $.jsx)("span", { children: "选择一个历史事件，按 Play / 上一步 / 下一步点亮对应模块。" })
 					})
 				]
 			}),
@@ -18918,9 +19108,9 @@ function Dm() {
 						/* @__PURE__ */ (0, $.jsx)("span", { children: n?.items?.length || 0 }),
 						/* @__PURE__ */ (0, $.jsx)("small", { children: "当前事件走到了哪个模块；每 2 秒刷新" })
 					]
-				}), /* @__PURE__ */ (0, $.jsx)(Cm, { live: n })]
+				}), /* @__PURE__ */ (0, $.jsx)(ym, { live: n })]
 			}),
-			/* @__PURE__ */ (0, $.jsx)(Tm, { runs: o }),
+			/* @__PURE__ */ (0, $.jsx)(xm, { runs: o }),
 			/* @__PURE__ */ (0, $.jsxs)("div", {
 				className: "rf-footer",
 				children: [/* @__PURE__ */ (0, $.jsx)("span", { children: "React Flow · multi-diagram runtime view" }), /* @__PURE__ */ (0, $.jsxs)("span", { children: [
@@ -18939,5 +19129,5 @@ function Dm() {
 	});
 }
 // src/main.jsx
-var Om = document.getElementById("runtime-flow-root");
-Om && (0, v.createRoot)(Om).render(/* @__PURE__ */ (0, $.jsx)(Dm, {}));
+var wm = document.getElementById("runtime-flow-root");
+wm && (0, v.createRoot)(wm).render(/* @__PURE__ */ (0, $.jsx)(Cm, {}));
