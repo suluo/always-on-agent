@@ -23,6 +23,7 @@ function RuntimeNode({ data }) {
   return (
     <div className={`rf-node rf-tone-${data.tone} ${data.state || ""}`}>
       <Handle id="t" type="target" position={Position.Top} />
+      <Handle id="tb" type="target" position={Position.Bottom} />
       <Handle id="l" type="target" position={Position.Left} />
       <Handle id="b" type="source" position={Position.Bottom} />
       <Handle id="r" type="source" position={Position.Right} />
@@ -57,8 +58,8 @@ function edge(id, source, target, sourceHandle, targetHandle, label = "") {
     labelBgStyle: { fill: "#0e1520", opacity: 0.88 },
     labelBgPadding: [3, 2],
     labelBgBorderRadius: 3,
-    style: { stroke: "#344156", strokeWidth: 1.3 },
-    markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color: "#4a5a70" },
+    style: { stroke: "#45566f", strokeWidth: 1.4 },
+    markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color: "#65768e" },
   };
 }
 
@@ -112,7 +113,30 @@ function baseGraphs() {
     edge("e-dispatch-human", "dispatcher", "human", "b", "t", "send"),
   ];
 
-  return { wake, wakeEdges, run, runEdges, delivery, deliveryEdges };
+  const overview = [
+    { id: "ov-sources", metric: "sources", position: { x: 0, y: 18 }, data: { module: "sources", tone: "blue", kicker: "EVENT SOURCES", label: "webhook · files · timers", sub: "外部事件 / 后台任务" } },
+    { id: "ov-timers", position: { x: 0, y: 165 }, data: { tone: "purple", kicker: "TIMERS", value: "↻", label: "follow-up / schedule", sub: "未来意图的持久存储" } },
+    { id: "ov-inbox", metric: "inbox", position: { x: 235, y: 80 }, data: { module: "inbox", tone: "teal", kicker: "EVENT INBOX", label: "queued", sub: "durable truth · one active worker" } },
+    { id: "ov-worker", metric: "worker", position: { x: 470, y: 80 }, data: { module: "worker", tone: "orange", kicker: "RUN / WORKER", label: "full task", sub: "session · agent loop", tags: ["read", "act"] } },
+    { id: "ov-memory", position: { x: 470, y: 245 }, data: { tone: "cyan", kicker: "MEMORY", value: "4", label: "scopes", sub: "instruction · notes · past · progress" } },
+    { id: "ov-permissions", position: { x: 705, y: 245 }, data: { tone: "red", kicker: "PERMISSIONS", value: "defer", label: "approval", sub: "high-risk action pauses the run" } },
+    { id: "ov-outbox", metric: "outbox", position: { x: 705, y: 80 }, data: { module: "outbox", tone: "green", kicker: "OUTBOX", label: "pending", sub: "what / when / whether to tell" } },
+    { id: "ov-user", metric: "human", position: { x: 940, y: 80 }, data: { module: "human", tone: "purple", kicker: "HUMAN", label: "approvals", sub: "approve / deny / reply" } },
+  ].map((n) => ({ ...n, type: "runtime", style: { width: 200, height: 116 } }));
+  overview.forEach((n) => { if (n.metric) n.data.value = "0"; });
+  const overviewEdges = [
+    edge("ov-src-inbox", "ov-sources", "ov-inbox", "r", "l", "event"),
+    edge("ov-timer-inbox", "ov-timers", "ov-inbox", "r", "l", "due"),
+    edge("ov-inbox-worker", "ov-inbox", "ov-worker", "r", "l", "claim"),
+    edge("ov-worker-memory", "ov-worker", "ov-memory", "b", "t", "read / write"),
+    edge("ov-worker-perm", "ov-worker", "ov-permissions", "b", "t", "defer"),
+    edge("ov-worker-outbox", "ov-worker", "ov-outbox", "r", "l", "publish"),
+    edge("ov-outbox-user", "ov-outbox", "ov-user", "r", "l", "deliver"),
+    edge("ov-perm-user", "ov-permissions", "ov-user", "r", "l", "approval"),
+    edge("ov-user-inbox", "ov-user", "ov-inbox", "b", "tb", "reply as event"),
+  ];
+
+  return { wake, wakeEdges, run, runEdges, delivery, deliveryEdges, overview, overviewEdges };
 }
 
 function valueForNode(id, status) {
@@ -139,7 +163,7 @@ function withState(nodes, status, activeModules, replaying) {
       ...node,
       data: {
         ...node.data,
-        value: valueForNode(node.id, status) || node.data.value,
+        value: valueForNode(node.data.metric || node.metric || node.id, status) || node.data.value,
         state: active ? (replaying ? "is-replay" : "is-live") : "",
       },
     };
@@ -161,7 +185,7 @@ function withEdges(edges, nodes, activeModules) {
   });
 }
 
-function Diagram({ title, subtitle, nodes, edges, status, activeModules, replaying, foot }) {
+function Diagram({ title, subtitle, nodes, edges, status, activeModules, replaying, foot, full = false }) {
   const decoratedNodes = useMemo(
     () => withState(nodes, status, activeModules, replaying),
     [nodes, status, activeModules, replaying],
@@ -171,7 +195,7 @@ function Diagram({ title, subtitle, nodes, edges, status, activeModules, replayi
     [edges, decoratedNodes, activeModules],
   );
   return (
-    <section className="rf-card">
+    <section className={`rf-card${full ? " rf-card-full" : ""}`}>
       <div className="rf-card-head"><span>{title}</span><small>{subtitle}</small></div>
       <div className="rf-canvas">
         <ReactFlow
@@ -248,6 +272,46 @@ function LivePanel({ live }) {
   );
 }
 
+function fmtDuration(start, end) {
+  if (!start) return "-";
+  const seconds = Math.max(0, ((end ? new Date(end) : new Date()) - new Date(start)) / 1000);
+  if (!Number.isFinite(seconds)) return "-";
+  return seconds < 60 ? `${seconds.toFixed(1)}s` : `${(seconds / 60).toFixed(1)}m`;
+}
+
+function RunHistory({ runs }) {
+  return (
+    <section className="rf-history-section" id="run-history">
+      <div className="rf-section-head">
+        <h2>运行历史</h2>
+        <span>{runs.length}</span>
+        <small>Router / Worker 的每次 Run · 每 2 秒刷新</small>
+      </div>
+      <div className="rf-history-wrap">
+        <table className="rf-history">
+          <thead>
+            <tr><th>开始 / 耗时</th><th>状态</th><th>角色 / Profile</th><th>任务 / 触发</th><th>步骤</th><th>结果</th></tr>
+          </thead>
+          <tbody>
+            {runs.length === 0 ? (
+              <tr><td colSpan="6" className="rf-history-empty">还没有运行记录</td></tr>
+            ) : runs.slice(0, 24).map((run) => (
+              <tr key={run.id}>
+                <td><b>{fmtTime(run.started_at)}</b><small>{fmtDuration(run.started_at, run.ended_at)}</small></td>
+                <td><span className={`rf-run-status ${run.status}`}>{run.status}</span></td>
+                <td><b>{run.session_role || run.role || "-"}</b><small>{run.profile_id || "-"}</small></td>
+                <td><span className="rf-history-task">{run.task_title || run.trigger_text || "-"}</span><small>{run.trigger_source || "-"} · {run.session_id || "-"}</small></td>
+                <td><b>{run.steps || 0}</b><small>{Number(run.tokens_in || 0) + Number(run.tokens_out || 0)} tokens</small></td>
+                <td><span className="rf-history-outcome">{run.outcome || run.error || "-"}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 function fmtTime(value) {
   if (!value) return "";
   const date = new Date(value);
@@ -258,6 +322,7 @@ function App() {
   const [status, setStatus] = useState(null);
   const [live, setLive] = useState({ modules: [], items: [] });
   const [events, setEvents] = useState([]);
+  const [runs, setRuns] = useState([]);
   const [selected, setSelected] = useState("");
   const [steps, setSteps] = useState([]);
   const [index, setIndex] = useState(0);
@@ -275,13 +340,15 @@ function App() {
     let cancelled = false;
     const load = async () => {
       try {
-        const [s, l] = await Promise.all([
+        const [s, l, history] = await Promise.all([
           fetch("/api/status", { cache: "no-store" }).then((r) => r.json()),
           fetch("/api/runtime/live", { cache: "no-store" }).then((r) => r.json()),
+          fetch("/api/runs?limit=30", { cache: "no-store" }).then((r) => r.json()),
         ]);
         if (!cancelled) {
           setStatus(s);
           setLive(l);
+          setRuns(history.runs || []);
           setError("");
         }
       } catch (err) {
@@ -371,7 +438,22 @@ function App() {
         <div><span className="rf-eyebrow">RUNTIME / ARCHITECTURE</span><h2>一个任务如何在多个图中流动</h2></div>
         <div className="rf-live-pill"><i />LIVE · {activeModules.length ? activeModules.join(" → ") : "idle"}</div>
       </div>
+      {(status?.counts?.pending_approvals || 0) > 0 ? (
+        <a className="rf-approval-notice" href="/outbox"><b>{status.counts.pending_approvals}</b> 个操作等待确认 · 高风险工具已暂停 <span>去处理 →</span></a>
+      ) : null}
       <Cycle activeModules={activeModules} />
+
+      <Diagram
+        title="00 · HOW EVERYTHING FITS TOGETHER"
+        subtitle="五个 primitive 组成一个循环，不要求五个微服务"
+        nodes={graphs.overview}
+        edges={graphs.overviewEdges}
+        status={status}
+        activeModules={activeModules}
+        replaying={replaying}
+        full
+        foot="Sources / Timers → Inbox → Worker/Run → Memory + Permissions + Outbox → Dispatcher → Human → 新事件回到 Inbox。"
+      />
 
       <div className="rf-grid">
         <Diagram title="01 · WAKE-UP" subtitle="事件/定时器 → Inbox → Pump" nodes={graphs.wake} edges={graphs.wakeEdges} status={status} activeModules={activeModules} replaying={replaying} />
@@ -408,6 +490,8 @@ function App() {
         <div className="rf-section-head"><h2>实时执行</h2><span>{live?.items?.length || 0}</span><small>当前事件走到了哪个模块；每 2 秒刷新</small></div>
         <LivePanel live={live} />
       </section>
+
+      <RunHistory runs={runs} />
 
       <div className="rf-footer">
         <span>React Flow · multi-diagram runtime view</span>
