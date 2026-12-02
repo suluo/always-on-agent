@@ -642,6 +642,7 @@ def _page_shell(
     body: str,
     settings: Settings | None = None,
     refresh: int | None = None,
+    head_extra: str = "",
 ) -> str:
     nav_items = [
         ("overview", "总览", "/", "OVERVIEW"),
@@ -687,7 +688,7 @@ def _page_shell(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {refresh_meta}
 <title>alwayson · {_esc(title)}</title>
-<style>{BASE_CSS}</style></head>
+<style>{BASE_CSS}</style>{head_extra}</head>
 <body data-replaying="0"><div class="shell">
   <aside class="sidebar">
     <a class="brand" href="/">
@@ -1200,292 +1201,21 @@ def render_outbox(store, *, settings: Settings | None = None, status: str | None
 
 
 def render_runtime(runtime: Runtime, settings: Settings | None = None) -> str:
-    snapshot = runtime.status()
-    metrics = collect(runtime.store)
-    events = snapshot.get("recent_events") or snapshot["queued_events"]
-    live = runtime.store.live_runtime()
-    arch = _arch_map(
-        live_modules=live.get("modules") or [],
-        counts=snapshot["counts"],
-        inbox=snapshot.get("inbox") or {},
-        outbox=snapshot.get("outbox") or {},
-        worker_stats=snapshot.get("worker_stats") or {},
-        runtime_info=snapshot.get("runtime") or {},
-        metrics=metrics,
-        approval_count=len(snapshot["approvals"]),
-        events=events,
-    )
     body = (
-        '<section class="section" id="runtime-arch">'
-        + _section_head(
-            "Always-on Runtime 架构",
-            hint="运行到哪个模块，哪一块就亮起来；下方可回放历史事件",
-        )
-        + arch
-        + '<div class="action-note">左侧是“什么唤醒它”，中间是“Run 用什么工作”，右侧是“什么离开 Run”；'
-        '人的回答/审批作为新事件回到 Inbox。'
-        '<a href="https://claude.com/resources/articles/building-always-on-agents" target="_blank" rel="noreferrer">'
-        'Anthropic 原文 ↗</a></div>'
-        '</section>'
-        '<section class="section" id="live">'
-        + _section_head(
-            "实时执行",
-            count=len(live.get("items") or []),
-            hint="当前事件走到了哪个模块；页面每 2 秒刷新",
-        )
-        + f'<div class="panel">{_live_panel(live, settings)}</div>'
-        '</section>'
-        '<section class="section"><div class="action-note">'
-        '<a href="/assets/runtime.png">静态架构 PNG</a> · '
-        '<a href="https://github.com/suluo/always-on-agent/blob/main/docs/architecture.md">设计文档</a>'
-        '</div></section>'
+        '<div id="runtime-flow-root">'
+        '<div class="rf-loading">正在加载 Runtime Flow…</div>'
+        '</div>'
+        '<noscript><div class="rf-loading">Runtime Flow 需要 JavaScript。</div></noscript>'
+        '<script type="module" src="/assets/runtime-flow/runtime-flow.js"></script>'
     )
     return _page_shell(
         title="Runtime",
-        subtitle="实时架构高亮、当前执行进度，以及历史事件只读回放",
+        subtitle="React Flow 多图视图 · 实时高亮 · 历史回放",
         active="runtime",
         body=body,
         settings=settings,
-        refresh=2,
-    )
-
-
-def _arch_map(
-    *,
-    live_modules: list[str],
-    counts: dict,
-    inbox: dict,
-    outbox: dict,
-    worker_stats: dict,
-    runtime_info: dict,
-    metrics: dict,
-    approval_count: int,
-    events: list[dict],
-) -> str:
-    live = set(live_modules or [])
-    active = int(runtime_info.get("active_workers") or 0)
-    pool = int(runtime_info.get("pool_size") or 0)
-    queued = int(inbox.get("queued") or 0)
-    pending_out = int(outbox.get("pending") or 0)
-    sent = int(outbox.get("sent") or 0)
-    dead = int(outbox.get("dead") or 0)
-    batches = int(metrics.get("router_batches") or 0)
-    waiting = int(worker_stats.get("waiting_approval") or 0)
-    sessions = int(worker_stats.get("total") or 0)
-
-    def node(
-        module: str,
-        kicker: str,
-        value,
-        label: str,
-        sub: str,
-        tone: str,
-        href: str | None = None,
-        extra: str = "",
-    ) -> str:
-        tag = "a" if href else "div"
-        href_attr = f' href="{_esc(href)}"' if href else ""
-        classes = f"rt-node rt-tone-{tone}" + (" is-live" if module in live else "")
-        return (
-            f'<{tag} class="{classes}" data-module="{module}"{href_attr}>'
-            f'<div class="rt-node-top"><span>{_esc(kicker)}</span><i class="rt-node-dot"></i></div>'
-            f'<div class="rt-value">{_esc(value)}</div><div class="rt-label">{_esc(label)}</div>'
-            f'<div class="rt-sub">{_esc(sub)}</div>{extra}</{tag}>'
-        )
-
-    sources_node = node(
-        "sources", "EVENT SOURCES", counts.get("events", 0), "received",
-        f"{len(events)} recent · webhook · files · timers", "blue", "/inbox",
-    )
-    inbox_node = node(
-        "inbox", "INBOX", queued, "queued",
-        f"filtered {inbox.get('filtered', 0)} · digested {inbox.get('digested', 0)}", "teal", "/inbox",
-    )
-    router_node = node(
-        "router", "ROUTER", batches, "batches",
-        "pump + single-flight · act / attach / speculate", "orange",
-    )
-    support = (
-        '<div class="rt-support">'
-        '<span class="rt-chip">context + session</span>'
-        '<span class="rt-chip">memory + profile</span>'
-        '<span class="rt-chip">policy / approval</span>'
-        '<span class="rt-chip">tools + capabilities</span>'
-        '</div>'
-    )
-    worker_node = node(
-        "worker", "WORKER · FULL TASK", f"{active}/{pool}", "running / pool",
-        f"{sessions} sessions · {waiting} waiting · ReAct / plan / workflow", "orange", "/workers", support,
-    )
-    outbox_node = node(
-        "outbox", "OUTBOX", pending_out, "pending",
-        f"sent {sent} · dead {dead} · priority / digest / retry", "green", "/outbox",
-    )
-    human_node = node(
-        "human", "HUMAN", approval_count, "approvals",
-        "approve / deny · answer becomes a new event", "purple", "/outbox",
-    )
-
-    loops = (
-        '<div class="rt-loops"><span class="loop-label">DAEMON LOOPS</span>'
-        '<span class="rt-loop"><i></i>Pump 30ms</span>'
-        '<span class="rt-loop"><i></i>Scheduler 80ms</span>'
-        '<span class="rt-loop"><i></i>Digest 15s</span>'
-        '<span class="rt-loop"><i></i>Outbox 80ms</span>'
-        '<span class="rt-loop"><i></i>Watchdog 200ms</span></div>'
-    )
-    flow = (
-        '<div class="rt-flow">'
-        '<section class="rt-zone"><div class="rt-zone-label"><b>01</b>什么唤醒它</div>'
-        + sources_node + '<div class="rt-down">↓</div>' + inbox_node + '</section>'
-        '<div class="rt-arrow">→<small>wake</small></div>'
-        '<section class="rt-zone"><div class="rt-zone-label"><b>02</b>Run 用什么工作</div>'
-        + router_node + '<div class="rt-down">↓</div>' + worker_node + '</section>'
-        '<div class="rt-arrow">→<small>publish</small></div>'
-        '<section class="rt-zone"><div class="rt-zone-label"><b>03</b>什么离开 Run</div>'
-        + outbox_node + '<div class="rt-down">↓</div>' + human_node + '</section>'
-        '</div>'
-    )
-    state = (
-        '<div class="rt-state"><b>SQLite WAL</b><span>single writer · restart recovery</span>'
-        '<code>events</code><code>sessions</code><code>runs</code><code>approvals</code>'
-        '<code>outbox</code><code>memory</code><code>artifacts</code></div>'
-    )
-    feedback = (
-        '<div class="rt-feedback"><span class="loop-mark">↩</span>'
-        '<span>人的确认 / 拒绝 / 新指令作为事件回到 Inbox，恢复原 Session</span>'
-        '<a href="#live">实时执行 ↓</a></div>'
-    )
-
-    options = ['<option value="">LIVE · 实时状态</option>']
-    for event in events[:24]:
-        label = (
-            f"{_local_time(event.get('created_at'))} · "
-            f"{_STATUS_LABELS.get(event.get('status') or '', event.get('status') or '')} · "
-            f"{event.get('source') or '-'} · {clip(event.get('text') or '', 34)}"
-        )
-        options.append(f'<option value="{_esc(event["id"])}">{_esc(label)}</option>')
-    if not events:
-        options.append('<option value="" disabled>暂无历史事件</option>')
-
-    script = r"""
-<script>
-(function () {
-  const select = document.getElementById('replay-event');
-  if (!select) return;
-  const modules = Array.from(document.querySelectorAll('.rt-node[data-module]'));
-  const status = document.getElementById('replay-status');
-  const detail = document.getElementById('replay-detail');
-  const progress = document.getElementById('replay-progress');
-  const prev = document.getElementById('replay-prev');
-  const play = document.getElementById('replay-play');
-  const next = document.getElementById('replay-next');
-  const reset = document.getElementById('replay-reset');
-  const liveModules = new Set(modules.filter(el => el.classList.contains('is-live')).map(el => el.dataset.module));
-  let steps = [];
-  let index = 0;
-  let timer = null;
-
-  function stop() {
-    if (timer) { clearInterval(timer); timer = null; }
-    play.textContent = '▶ 播放';
-  }
-  function clearVisual() {
-    modules.forEach(el => { el.classList.remove('is-live'); el.classList.remove('is-replay'); });
-  }
-  function restoreLive() {
-    clearVisual();
-    liveModules.forEach(name => {
-      const el = document.querySelector('.rt-node[data-module="' + name + '"]');
-      if (el) el.classList.add('is-live');
-    });
-    progress.style.width = '0%';
-    status.textContent = 'LIVE · 点击历史事件开始回放';
-    detail.textContent = '回放只读，不会重新执行模型或外部动作。';
-    prev.disabled = true;
-    next.disabled = true;
-    reset.disabled = true;
-    play.disabled = false;
-    document.body.dataset.replaying = '0';
-  }
-  function escapeHtml(value) {
-    return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  }
-  function render() {
-    if (!steps.length) {
-      status.textContent = '该事件没有可回放的步骤';
-      detail.textContent = '';
-      return;
-    }
-    index = Math.max(0, Math.min(index, steps.length - 1));
-    const step = steps[index];
-    clearVisual();
-    const el = document.querySelector('.rt-node[data-module="' + step.module + '"]');
-    if (el) el.classList.add('is-replay');
-    status.textContent = '回放 ' + (index + 1) + ' / ' + steps.length + ' · ' + step.module;
-    detail.innerHTML = '<b>' + escapeHtml(step.label || '') + '</b> · ' + escapeHtml(step.detail || '');
-    progress.style.width = (((index + 1) / steps.length) * 100) + '%';
-    prev.disabled = index <= 0;
-    next.disabled = index >= steps.length - 1;
-    reset.disabled = false;
-  }
-  async function load() {
-    stop();
-    if (!select.value) { restoreLive(); return; }
-    document.body.dataset.replaying = '1';
-    status.textContent = '加载回放…';
-    detail.textContent = '';
-    progress.style.width = '0%';
-    try {
-      const response = await fetch('/api/replay/events/' + encodeURIComponent(select.value), {cache: 'no-store'});
-      if (!response.ok) throw new Error('HTTP ' + response.status);
-      const data = await response.json();
-      steps = data.steps || [];
-      index = 0;
-      play.disabled = false;
-      render();
-    } catch (error) {
-      steps = [];
-      status.textContent = '回放加载失败';
-      detail.textContent = String(error);
-    }
-  }
-  play.addEventListener('click', function () {
-    if (!steps.length) return;
-    if (timer) { stop(); return; }
-    if (index >= steps.length - 1) { index = 0; render(); }
-    play.textContent = '⏸ 暂停';
-    timer = setInterval(function () {
-      if (index >= steps.length - 1) { stop(); return; }
-      index += 1;
-      render();
-    }, 900);
-  });
-  prev.addEventListener('click', function () { stop(); if (index > 0) { index -= 1; render(); } });
-  next.addEventListener('click', function () { stop(); if (index < steps.length - 1) { index += 1; render(); } });
-  reset.addEventListener('click', function () { stop(); index = 0; render(); });
-  select.addEventListener('change', load);
-  const initial = new URLSearchParams(location.search).get('replay');
-  if (initial) { select.value = initial; load(); } else { restoreLive(); }
-  document.body.dataset.replayReady = '1';
-})();
-</script>
-"""
-    return (
-        '<div class="rt-map">' + loops + flow + feedback + state + '</div>'
-        '<div class="arch-toolbar"><div class="replay-head"><strong>历史回放</strong>'
-        '<span>只读模拟 · 不重新执行</span></div>'
-        '<div class="replay-controls"><select id="replay-event" aria-label="选择历史事件">'
-        + "".join(options)
-        + '</select><button type="button" id="replay-reset">⏮</button>'
-        '<button type="button" id="replay-prev">◀</button>'
-        '<button type="button" id="replay-play">▶ 播放</button>'
-        '<button type="button" id="replay-next">▶|</button>'
-        '<span class="replay-status" id="replay-status">LIVE · 点击历史事件开始回放</span></div>'
-        '<div class="replay-progress"><span id="replay-progress"></span></div>'
-        '<div class="replay-detail" id="replay-detail">回放只读，不会重新执行模型或外部动作。</div>'
-        '</div>'
-        + script
+        refresh=0,
+        head_extra='<link rel="stylesheet" href="/assets/runtime-flow/runtime-flow.css">',
     )
 
 

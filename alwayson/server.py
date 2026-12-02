@@ -8,6 +8,7 @@ SQLite database do the real work.
 from __future__ import annotations
 
 import json
+import mimetypes
 import socketserver
 import threading
 import time
@@ -125,6 +126,17 @@ class DashboardServer:
                         self._html(render_outbox(runtime.store, settings=settings, status=status))
                     elif path == "/runtime":
                         self._html(render_runtime(runtime, settings=settings))
+                    elif path.startswith("/assets/runtime-flow/"):
+                        name = path.rsplit("/", 1)[-1]
+                        if not name or name.startswith(".") or "/" in name or "\\" in name:
+                            self._json({"error": "asset not found"}, 404)
+                        else:
+                            asset = Path(__file__).resolve().parent / "static" / "runtime-flow" / name
+                            if asset.is_file():
+                                ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
+                                self._send(200, asset.read_bytes(), ctype)
+                            else:
+                                self._json({"error": "asset not found"}, 404)
                     elif path == "/assets/runtime.png" or path == "/assets/runtime-interaction.png":
                         asset = (Path(__file__).resolve().parents[1] / "docs" / "images" / path.rsplit("/", 1)[-1])
                         if asset.exists():

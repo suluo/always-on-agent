@@ -225,3 +225,5 @@ __marimo__/
 .venv/
 *.py[cod]
 .DS_Store
+web/node_modules/
+web/dist/

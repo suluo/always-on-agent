@@ -7,7 +7,7 @@
 - **Anthropic《Building always-on agents》**：Run / Session 分离、Event Inbox、Timers、四类 Memory、Deferred Tool Calls、Outbox。
 - **DeepSeek Harness《Super-agent 设计探索》**：Router / Worker 双层架构、两级事件过滤、Thread 订阅直通、Speculative Execution、异步 ReAct、Inline & Spill / Chain-of-Recall、计算/状态/环境分离、Watchdog。
 
-**零运行时依赖**（只用 Python 标准库 + SQLite），默认用确定性 Mock 模型离线演示；也可以直接用本机 DSH 的 `deepseek-flash` 账号连接，或切到 API Key / OpenAI 兼容接口。
+**Python 运行时零依赖**（只用 Python 标准库 + SQLite），默认用确定性 Mock 模型离线演示；Runtime 页使用一份已构建的 React Flow 静态资源，日常运行不需要 Node，只有改前端时才需要构建。也可以直接用本机 DSH 的 `deepseek-flash` 账号连接，或切到 API Key / OpenAI 兼容接口。
 
 ![Always-on Agent 系统架构](docs/images/architecture.png)
 
@@ -289,6 +289,8 @@ always-on-agent/
 │   └── demo/
 │       ├── world.py     # 可因果影响指标的模拟仓库
 │       └── scenarios.py # 6 个端到端场景
+├── alwayson/static/runtime-flow/ # 预构建 React Flow 资源
+├── web/                   # React 19 + @xyflow/react + Vite 源码
 ├── docs/architecture.md # 图示、参考映射、状态机、故障矩阵
 ├── docs/images/         # 架构图 / 流水线图（SVG + PNG）
 ├── docs/diagrams/       # 图示生成脚本
@@ -338,7 +340,7 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 | GET | `/events` | 收到的事件流水：状态/来源筛选、完整内容与 payload、digest 关联 |
 | GET | `/inbox` | 事件管理：筛选、重评、强制唤醒、忽略 |
 | GET | `/outbox` | 投递管理 + 待审批交互；死信可重试 |
-| GET | `/runtime` | Runtime 深色原生架构板、实时执行进度、模块高亮与历史回放 |
+| GET | `/runtime` | React Flow 多图 Runtime、实时高亮、执行进度与历史回放 |
 | GET | `/api/replay/events` | 可回放的历史事件列表 |
 | GET | `/api/replay/events/<id>` | 只读取的模块时间线（sources → inbox → router → worker → outbox → human） |
 | GET | `/api/events?status=&source=&limit=` | 事件 JSON + inbox stats |
@@ -357,11 +359,29 @@ curl -s http://127.0.0.1:8765/api/metrics | python3 -m json.tool
 - `/inbox`（兼容 `/events`）：事件管理，可筛选、重评、强制唤醒或忽略
 - `/outbox`：消息投递、死信重试，以及待审批的直接交互
 - `/workers`：Worker Session、持久化 profile、能力、策略与 run pool
-- `/runtime`：深色原生架构板、实时执行进度、模块高亮和历史回放
+- `/runtime`：React Flow 多图 Runtime、实时执行进度、模块高亮和历史回放
 
-Runtime 页使用与后台一致的深色原生架构板，显示**当前正在运行的事件/Run 走到哪个模块**；下方可选择历史事件，按 Play / 上一步 / 下一步逐个点亮 `sources → inbox → router → worker → outbox → human`，只读模拟，**不会重新执行模型或外部动作**。总览页不再放回放。
+Runtime 页使用 React Flow 把 Run cycle、Wake-up、Inside a run、Delivery 拆成多张图；显示**当前正在运行的事件/Run 走到哪个模块**。下方可选择历史事件，按 Play / 上一步 / 下一步逐个点亮 `sources → inbox → router → worker → outbox → human`，只读模拟，**不会重新执行模型或外部动作**。总览页不再放回放。
 
 桌面端是固定侧栏 + 内容区；移动端自动切换为顶部导航和卡片式审批。总览每 3 秒、Runtime 每 2 秒刷新；Runtime 进入回放后会暂停自动刷新。
+
+### Runtime 前端构建
+
+Runtime Flow 使用 React 19 + `@xyflow/react`，源码在 [`web/`](web/)；构建产物提交在 `alwayson/static/runtime-flow/`，所以 Python 服务运行时不需要 Node。
+
+```bash
+cd web
+npm ci
+npm run build
+```
+
+或：
+
+```bash
+make web
+```
+
+需要 Node 22+；React Flow 的 canvas attribution 保留。
 
 服务默认只绑定 `127.0.0.1`，没有鉴权，**只用于本地 demo**。
 
